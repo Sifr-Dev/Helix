@@ -1,4 +1,5 @@
 # Helix prototype entry point (the attention harness).
+# prototype entry point for Helix
 import argparse
 import sys
 
