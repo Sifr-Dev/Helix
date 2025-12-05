@@ -1,0 +1,18 @@
+[project]
+name = "helix"
+version = "0.1.0"
+description = "Non-transformer sequence mixers at CPU scale: gated linear recurrence vs. attention"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "torch>=2.5,<3",
+    "numpy>=2",
+    "matplotlib>=3.8",
+    "pytest>=8",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
