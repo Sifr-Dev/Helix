@@ -88,9 +88,16 @@ def main(argv=None) -> int:
     ap.add_argument("--only", default=None, help="regex on run_id")
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--steps", type=int, default=None, help="override steps for every run")
     args = ap.parse_args(argv)
 
-    runs = prepare(all_runs(args.profile), args.force, args.only)
+    runs = all_runs(args.profile)
+    if args.steps:
+        for spec in runs:
+            spec["train"]["steps"] = args.steps
+            spec["tags"]["tag"] = (spec["tags"].get("tag") or "") + f"n{args.steps}"
+            spec["run_id"] = spec["run_id"] + f"__n{args.steps}"
+    runs = prepare(runs, args.force, args.only)
     print(f"{len(runs)} runs, jobs={args.jobs}, threads/run={args.threads}, device={args.device}")
     if args.dry_run or not runs:
         return 0
