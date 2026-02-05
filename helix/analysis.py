@@ -24,7 +24,7 @@ RAW = ROOT / "results/raw"
 TABLES = ROOT / "results/tables"
 FIGS = ROOT / "results/figures"
 
-TASK_ORDER = ["mqar", "copy", "induction", "charlm"]
+TASK_ORDER = ["mqar", "mqar_hard", "copy", "induction", "charlm"]
 VARIANT_ORDER = [
     "transformer",
     "recurrence",
@@ -225,47 +225,54 @@ def table_ablation(runs) -> str:
     return "\n".join(out) + "\n"
 
 
-def table_cost(runs, inference: list[dict]) -> str:
+def table_cost(runs, inference: dict[str, list[dict]]) -> str:
     c = cells(runs)
     out = [
         "# Cost accounting",
         "",
         "`Params` excludes positional tables. `State` is the per-sequence inference "
-        "state (KV cache or recurrent hidden state) in KiB. `Train tok/s` is the "
-        "measured training throughput of the real runs on 2 CPU threads.",
+        "state (KV cache or recurrent hidden state) in KiB, measured from the real "
+        "tensors after decoding. `Train PFLOPs` totals the 3 runs of that cell "
+        "(measured tokens x analytic training FLOPs/token). `Train tok/s` is the "
+        "measured throughput of the actual runs.",
         "",
         "## Model cost (from the trained runs)",
         "",
-        "| Model | Params | FLOPs/tok @128 | FLOPs/tok @2048 | State @128 | State @2048 | Train tok/s |",
-        "|---|---|---|---|---|---|---|",
+        "| Model | Params | FLOPs/tok @128 | FLOPs/tok @2048 | Train PFLOPs | State @128 | State @2048 | Train tok/s | Device |",
+        "|---|---|---|---|---|---|---|---|---|",
     ]
-    seen = set()
     for task in TASK_ORDER:
         for v in ("transformer", "recurrence"):
-            if not cell(c, task, v) or v in seen:
+            if not cell(c, task, v):
                 continue
-            seen.add(v)
             r = cell(c, task, v)[0]
             m = r["model"]
             tps = statistics.fmean([x["train"]["tokens_per_s"] for x in cell(c, task, v)])
+            pflops = sum(
+                x["train"]["tokens"] * x["model"]["training_flops_per_token"] for x in cell(c, task, v)
+            ) / 3 / 1e15
             out.append(
-                f"| {LABEL[v]} | {m['params']:,} | {m['flops_per_token']:,} | "
-                f"{m['flops_per_token_2048']:,} | {m['state_bytes']/1024:.1f} KiB | "
-                f"{m['state_bytes_2048']/1024:.1f} KiB | {tps:,.0f} |"
+                f"| {LABEL[v]} ({task}) | {m['params']:,} | {m['flops_per_token']:,} | "
+                f"{m['flops_per_token_2048']:,} | {pflops:.2f} | "
+                f"{m['state_bytes']/1024:.1f} KiB | "
+                f"{m['state_bytes_2048']/1024:.1f} KiB | {tps:,.0f} | {r['env']['device']} |"
             )
-    if inference:
+    for dev, rows in sorted(inference.items()):
+        if not rows:
+            continue
         out += [
             "",
-            "## Measured inference cost (batch 1, random weights, "
-            f"{inference[0]['threads']} CPU threads)",
+            f"## Measured inference cost ({dev}, batch 1, {rows[0]['threads']} threads)",
             "",
-            "| Model | Context | State (measured) | Decode ms/tok | Decode tok/s | Prefill tok/s | Peak RSS |",
-            "|---|---|---|---|---|---|---|",
+            "| Model | Context | State (measured) | State (formula) | Decode ms/tok | "
+            "Decode tok/s | Prefill tok/s | Peak RSS |",
+            "|---|---|---|---|---|---|---|---|",
         ]
-        for row in sorted(inference, key=lambda r: (r["variant"], r["context"])):
+        for row in sorted(rows, key=lambda r: (r["variant"], r["context"])):
             out.append(
                 f"| {LABEL.get(row['variant'], row['variant'])} | {row['context']} | "
                 f"{row['state_bytes_measured']/1024:.1f} KiB | "
+                f"{row['state_bytes_formula']/1024:.1f} KiB | "
                 f"{row['decode_ms_median']:.2f} | {row['decode_tokens_per_s']:,.0f} | "
                 f"{row['prefill_tokens_per_s']:,.0f} | {row['peak_rss_mb']:.0f} MiB |"
             )
@@ -436,31 +443,38 @@ def fig_length_gen(c, path):
     plt.close(fig)
 
 
-def fig_memory(path):
-    inf = json.loads((ROOT / "results/inference.json").read_text())
-    fig, axes = plt.subplots(1, 3, figsize=(11.5, 3.4))
+def fig_memory(inference: dict, path):
+    devs = [d for d in ("cpu", "cuda") if inference.get(d)]
+    fig, axes = plt.subplots(1, 4, figsize=(15.5, 3.4))
+    base = inference[devs[0]] if devs else []
     for v in ("transformer", "recurrence", "hybrid"):
-        rows = sorted([r for r in inf if r["variant"] == v], key=lambda r: r["context"])
+        rows = sorted([r for r in base if r["variant"] == v], key=lambda r: r["context"])
         if not rows:
             continue
         ctx = [r["context"] for r in rows]
         axes[0].plot(ctx, [r["state_bytes_measured"] / 1024 for r in rows],
                      marker=MARKER[v], color=COLOR[v], label=LABEL[v])
-        axes[1].plot(ctx, [r["decode_tokens_per_s"] for r in rows],
+        axes[1].plot(ctx, [r["flops_per_token"] / 1e6 for r in rows],
                      marker=MARKER[v], color=COLOR[v], label=LABEL[v])
-        axes[2].plot(ctx, [r["flops_per_token"] / 1e6 for r in rows],
-                     marker=MARKER[v], color=COLOR[v], label=LABEL[v])
+    for ax, dev in zip(axes[2:], devs):
+        for v in ("transformer", "recurrence", "hybrid"):
+            rows = sorted([r for r in inference[dev] if r["variant"] == v],
+                          key=lambda r: r["context"])
+            if not rows:
+                continue
+            ax.plot([r["context"] for r in rows], [r["decode_tokens_per_s"] for r in rows],
+                    marker=MARKER[v], color=COLOR[v], label=LABEL[v])
+        ax.set_title(f"decode throughput ({dev})")
+        ax.set_yscale("log")
     axes[0].set_ylabel("inference state (KiB / sequence)")
     axes[0].set_yscale("log")
-    axes[1].set_ylabel("decode throughput (tokens/s)")
-    axes[1].set_yscale("log")
-    axes[2].set_ylabel("forward FLOPs per token (M)")
+    axes[1].set_ylabel("forward FLOPs per token (M)")
     for ax in axes:
         ax.set_xlabel("context length")
         ax.set_xscale("log", base=2)
         ax.grid(alpha=0.25, which="both")
     axes[0].legend(frameon=False, fontsize=7)
-    fig.suptitle("Measured inference cost vs context (batch 1, CPU)", y=1.02)
+    fig.suptitle("Measured inference cost vs context (batch 1)", y=1.02)
     fig.tight_layout()
     fig.savefig(path, dpi=140, bbox_inches="tight")
     plt.close(fig)
@@ -522,6 +536,71 @@ def fig_seeds(c, path):
     plt.close(fig)
 
 
+def table_scale(runs) -> str:
+    """Accuracy vs parameter count for the two retrieval tasks."""
+    c = cells(runs)
+    tags = sorted({k[2] for k in c if k[2] and k[2].startswith("d")},
+                  key=lambda t: int(t.split("l")[0][1:]))
+    out = [
+        "# Scale sweep (retrieval tasks, mean ± sd over seeds)",
+        "",
+        "Each point retrains both architectures from scratch at a different "
+        "`(d_model, n_layers)` with the same token budget as the main grid.",
+        "",
+        "| Task | Model | " + " | ".join(f"{t} params" for t in tags) + " |",
+        "|---|---|" + "---|" * len(tags),
+    ]
+    for task in ("copy", "mqar"):
+        for variant in ("transformer", "recurrence"):
+            row = [f"| {task} | {LABEL[variant]} |"]
+            for t in tags:
+                rs = cell(c, task, variant, t)
+                if not rs:
+                    row.append("— |")
+                    continue
+                L = rs[0]["task"]["seq_len"]
+                m, sd, n = mean_sd([eval_at(r, L) for r in rs])
+                row.append(f"{m:.3f} ± {sd:.3f} ({rs[0]['model']['params']:,}p) |")
+            out.append(" ".join(row))
+    return "\n".join(out) + "\n"
+
+
+def fig_scale(c, path):
+    tags = sorted({k[2] for k in c if k[2] and k[2].startswith("d")},
+                  key=lambda t: int(t.split("l")[0][1:]))
+    if not tags:
+        return
+    tasks = [t for t in ("copy", "mqar") if cell(c, t, "transformer")]
+    fig, axes = plt.subplots(1, len(tasks), figsize=(5.2 * len(tasks), 3.5))
+    if len(tasks) == 1:
+        axes = [axes]
+    for ax, task in zip(axes, tasks):
+        for v in ("transformer", "recurrence"):
+            pts = []
+            for t in tags:
+                rs = cell(c, task, v, t)
+                if not rs:
+                    continue
+                L = rs[0]["task"]["seq_len"]
+                m, sd, _ = mean_sd([eval_at(r, L) for r in rs])
+                pts.append((rs[0]["model"]["params"], m, sd))
+            if not pts:
+                continue
+            ax.errorbar([p[0] for p in pts], [p[1] for p in pts], yerr=[p[2] for p in pts],
+                        marker=MARKER[v], color=COLOR[v], label=LABEL[v], capsize=3)
+        ax.set_xscale("log")
+        ax.set_xlabel("parameters")
+        ax.set_title(task)
+        ax.set_ylim(-0.03, 1.05)
+        ax.grid(alpha=0.25)
+    axes[0].set_ylabel("metric at training length")
+    axes[0].legend(frameon=False, fontsize=8)
+    fig.suptitle("Does the gap close with scale?", y=1.02)
+    fig.tight_layout()
+    fig.savefig(path, dpi=140, bbox_inches="tight")
+    plt.close(fig)
+
+
 def write_csv(runs, path):
     rows = [
         "run_id,task,variant,seed,params,flops_per_token,eval_length,metric,value,wall_s,tokens_per_s"
@@ -575,6 +654,38 @@ def write_commands(runs, path):
     path.write_text("\n".join(lines) + "\n")
 
 
+def render_report() -> None:
+    """Expand ``<!-- include: path -->`` markers in the report template.
+
+    The report is generated from ``docs/REPORT.template.md`` so that no table in
+    it can drift from ``results/raw/``: re-running the analysis regenerates the
+    embedded tables in place.
+    """
+    tmpl = ROOT / "docs/REPORT.template.md"
+    if not tmpl.exists():
+        return
+    out_lines = []
+    for line in tmpl.read_text().splitlines():
+        stripped = line.strip()
+        if stripped.startswith("<!-- include:") and stripped.endswith("-->"):
+            rel = stripped[len("<!-- include:"):-3].strip()
+            path = ROOT / ("results/" + rel)
+            if path.exists():
+                out_lines.append(path.read_text().rstrip())
+            else:
+                out_lines.append(f"*({rel} not generated yet)*")
+        elif stripped.startswith("<!-- figure:") and stripped.endswith("-->"):
+            rel = stripped[len("<!-- figure:"):-3].strip()
+            path = ROOT / ("results/" + rel)
+            if path.exists():
+                out_lines.append(f"![{Path(rel).stem}](results/{rel})")
+            else:
+                out_lines.append(f"*({rel} not generated yet)*")
+        else:
+            out_lines.append(line)
+    (ROOT / "REPORT.md").write_text("\n".join(out_lines) + "\n")
+
+
 def main() -> int:
     TABLES.mkdir(parents=True, exist_ok=True)
     FIGS.mkdir(parents=True, exist_ok=True)
@@ -583,14 +694,20 @@ def main() -> int:
         print("no raw runs found; nothing to do")
         return 1
     c = cells(runs)
-    inference_path = ROOT / "results/inference.json"
-    inference = json.loads(inference_path.read_text()) if inference_path.exists() else []
+    inference = {}
+    for path in sorted(ROOT.glob("results/inference_*.json")):
+        dev = path.stem.replace("inference_", "")
+        inference[dev] = json.loads(path.read_text())
+    legacy = ROOT / "results/inference.json"
+    if legacy.exists() and not inference:
+        inference["cpu"] = json.loads(legacy.read_text())
 
     (TABLES / "main.md").write_text(table_main(runs))
     (TABLES / "length_generalisation.md").write_text(table_length_generalisation(runs))
     (TABLES / "ablations.md").write_text(table_ablation(runs))
     (TABLES / "cost.md").write_text(table_cost(runs, inference))
     (TABLES / "claim_checks.md").write_text(table_claim_checks(runs))
+    (TABLES / "scale.md").write_text(table_scale(runs))
     write_csv(runs, TABLES / "all_runs.csv")
     write_commands(runs, TABLES / "commands.md")
 
@@ -599,14 +716,16 @@ def main() -> int:
     fig_length_gen(c, FIGS / "fig3_length_generalisation.png")
     fig_ablation(c, FIGS / "fig5_ablations.png")
     fig_seeds(c, FIGS / "fig7_seeds.png")
+    fig_scale(c, FIGS / "fig6_scale.png")
     if inference:
-        fig_memory(FIGS / "fig4_inference_cost.png")
+        fig_memory(inference, FIGS / "fig4_inference_cost.png")
 
     n_runs = len(runs)
     n_seeds = sorted({r["_tags"]["seed"] for r in runs})
     total_tokens = sum(r["train"]["tokens"] for r in runs)
     print(f"{n_runs} runs, seeds={n_seeds}, {total_tokens/1e6:.1f}M training tokens total")
-    print(f"wrote tables to {TABLES} and figures to {FIGS}")
+    render_report()
+    print(f"wrote tables to {TABLES}, figures to {FIGS}, and REPORT.md")
     return 0
 
 

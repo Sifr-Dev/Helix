@@ -32,7 +32,8 @@ SEEDS = (0, 1, 2)
 BATCH = 32
 
 TASKS: dict[str, dict] = {
-    "mqar": {"name": "mqar", "kwargs": {"n_keys": 16, "n_vals": 16, "seq_len": 128}},
+    "mqar": {"name": "mqar", "kwargs": {"n_keys": 8, "n_vals": 8, "seq_len": 64}},
+    "mqar_hard": {"name": "mqar", "kwargs": {"n_keys": 16, "n_vals": 16, "seq_len": 128}},
     "copy": {"name": "copy", "kwargs": {"data_len": 64}},
     "induction": {"name": "induction", "kwargs": {"period": 64}},
     "charlm": {"name": "charlm", "kwargs": {"seq_len": 256}},
@@ -40,6 +41,7 @@ TASKS: dict[str, dict] = {
 
 TOKEN_BUDGET = {
     "mqar": 20_000_000,
+    "mqar_hard": 20_000_000,
     "copy": 20_000_000,
     "induction": 20_000_000,
     "charlm": 30_000_000,
