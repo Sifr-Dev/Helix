@@ -97,3 +97,25 @@ attention at copying". The same applies to MQAR below 50%.
 
 *(Filled in after the runs. Any deviation from the above is recorded here with
 its justification and the before/after numbers.)*
+
+*The following was appended after the grid was run. Nothing above this line was
+edited.*
+
+### 6.1 Post-hoc changes, in the order they happened
+
+| # | Change | Why | Direction of bias |
+|---|---|---|---|
+| 1 | **Bug fix: initialisation order.** The generic "zero all biases" pass ran after the recurrent mixer's own init, resetting its decay bias to 0 and giving the recurrence a ~1.4-step memory horizon. Every recurrent run in the first pilot sat at exactly the uniform-prediction loss. | A model that cannot remember two tokens cannot test any hypothesis about memory. | Fixing it can only *help* the recurrence, so it makes H1b harder to confirm. |
+| 2 | **Hardware.** The grid moved from CPU to the RTX 4060, as instructed after the pre-registration. | 20-30x throughput. | None on the comparison; both arms use the same device. |
+| 3 | **Step budget 4-6M -> 20-30M tokens.** | (2) made it affordable; the CPU pilot was visibly under-trained (the Transformer baseline was still improving at the last checkpoint on MQAR and induction). | Favours whichever model is still learning, which at the pilot's end was the Transformer on the retrieval tasks; i.e. it makes H1a harder to confirm and H1b/H1c easier. |
+| 4 | **Task sizes.** `copy` 32 -> 64 tokens, `induction` period 48 -> 64, `charlm` 128 -> 256. MQAR returned to 8 keys / 64 tokens (its pre-registered setting) after a 16-key pilot; the 16-key version is kept as an extra difficulty point (`mqar_hard`). | (3): with the larger budget the tasks could be made harder without becoming unsolvable. | Larger tasks are harder for both arms; the *pre-registered* MQAR setting is the one H1a is evaluated on. |
+| 5 | **Scale sweep added** (`d=64/128/256`), not pre-registered. | The single most obvious reviewer question. | Exploratory; not used to support or refute H1. |
+| 6 | **Copy-length sweep added** (4-128 tokens), not pre-registered. | Turns "copying fails" into "copying fails beyond lag X", which is a much stronger claim. | Exploratory. |
+| 7 | **E2 on MQAR** added (state width 128 -> 32 on both retrieval tasks, not just copy). | Cheap, and it separates "capacity" from "mechanism". | Exploratory. |
+| 8 | E3 (norm-preserving update) was kept on `copy` only. | Time budget. | Exploratory. |
+
+### 6.2 Explicitly not changed
+
+The metric, the seeds (0,1,2), the three-seed reporting, the parameter-matching
+rule, the ALiBi baseline, the learning rate, and the numeric thresholds of
+H1a-H1d. No run was repeated to get a better number, and no seed was dropped.

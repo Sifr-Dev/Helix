@@ -18,7 +18,7 @@ from helix.tasks import MQAR, Induction
 TINY = dict(vocab_size=16, d_model=32, n_layers=2, n_heads=2, d_ff=64, max_pos=128)
 
 
-def train_briefly(mixer: str, task, steps: int = 120, seq_len: int = 16, vocab=None):
+def train_briefly(mixer: str, task, steps: int = 120, length=None, vocab=None):
     torch.manual_seed(0)
     cfg = dict(TINY, vocab_size=vocab or task.vocab_size)
     model = HelixLM(ModelConfig(mixer=mixer, **cfg))
@@ -26,7 +26,7 @@ def train_briefly(mixer: str, task, steps: int = 120, seq_len: int = 16, vocab=N
     gen = torch.Generator().manual_seed(0)
     first = last = None
     for i in range(steps):
-        b = task.batch(gen, 16, seq_len)
+        b = task.batch(gen, 16, length)
         _, loss = model(b.input_ids, b.labels)
         opt.zero_grad(set_to_none=True)
         loss.backward()
@@ -37,8 +37,9 @@ def train_briefly(mixer: str, task, steps: int = 120, seq_len: int = 16, vocab=N
         if i >= steps - 10:
             last = loss.item() if last is None else 0.9 * last + 0.1 * loss.item()
     model.eval()
-    ev = evaluate(model, task, n_batches=2, batch_size=32, lengths=(seq_len,))
-    return first, last, ev[str(seq_len)]
+    L0 = task.train_eval_length()
+    ev = evaluate(model, task, n_batches=2, batch_size=32, lengths=(L0,))
+    return first, last, ev[str(L0)]
 
 
 def test_smoke_training_reduces_loss_attention():
@@ -54,7 +55,7 @@ def test_smoke_training_reduces_loss_recurrence():
 def test_smoke_induction_overfits():
     """A 2-layer model must be able to memorise 16 short induction sequences."""
     task = Induction(period=8)
-    _, _, m = train_briefly("attention", task, steps=300, seq_len=18)
+    _, _, m = train_briefly("attention", task, steps=300)
     # Chance is 1/16 = 0.0625; the assertion is "clearly above chance", not
     # "solved" -- a 32-dim 2-layer model in 300 CPU steps does not solve it.
     assert m["accuracy"] > 3 * task.chance, m

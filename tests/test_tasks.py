@@ -20,7 +20,7 @@ TASKS = [MQAR(), Copy(), Induction(), CharLM()]
 @pytest.mark.parametrize("task", TASKS, ids=lambda t: t.name)
 def test_token_ranges(task):
     gen = torch.Generator().manual_seed(0)
-    b = task.batch(gen, 4, task.seq_len)
+    b = task.batch(gen, 4)
     assert b.input_ids.min() >= 0
     assert b.input_ids.max() < task.vocab_size
     live = b.labels[b.labels != -100]
@@ -29,15 +29,15 @@ def test_token_ranges(task):
 
 @pytest.mark.parametrize("task", TASKS, ids=lambda t: t.name)
 def test_deterministic_given_seed(task):
-    a = task.batch(torch.Generator().manual_seed(7), 3, task.seq_len)
-    b = task.batch(torch.Generator().manual_seed(7), 3, task.seq_len)
+    a = task.batch(torch.Generator().manual_seed(7), 3)
+    b = task.batch(torch.Generator().manual_seed(7), 3)
     assert torch.equal(a.input_ids, b.input_ids)
     assert torch.equal(a.labels, b.labels)
 
 
 def test_copy_no_leak():
     task = Copy(data_len=8)
-    b = task.batch(torch.Generator().manual_seed(0), 4, task.seq_len)
+    b = task.batch(torch.Generator().manual_seed(0), 4, 8)
     # For every scored position t, the label must not equal the token at t.
     live = b.labels != -100
     assert not torch.equal(b.labels[live], b.input_ids[live])
@@ -49,7 +49,7 @@ def test_copy_no_leak():
 
 def test_mqar_no_leak():
     task = MQAR(n_keys=4, n_vals=4, seq_len=16)
-    b = task.batch(torch.Generator().manual_seed(0), 8, task.seq_len)
+    b = task.batch(torch.Generator().manual_seed(0), 8)
     live = b.labels != -100
     assert not torch.equal(b.labels[live], b.input_ids[live])
     # The label at a scored position is the value that follows it.
@@ -61,7 +61,7 @@ def test_mqar_no_leak():
 def test_mqar_oracle_reaches_100_percent():
     """A last-write-wins lookup table solves the task, so the task is well posed."""
     task = MQAR(n_keys=8, n_vals=8, seq_len=64)
-    b = task.batch(torch.Generator().manual_seed(1), 16, task.seq_len)
+    b = task.batch(torch.Generator().manual_seed(1), 16)
     correct = total = 0
     for r in range(b.input_ids.shape[0]):
         seen: dict[int, int] = {}
@@ -79,7 +79,7 @@ def test_mqar_oracle_reaches_100_percent():
 
 def test_induction_requires_shifted_copy():
     task = Induction(period=12)
-    b = task.batch(torch.Generator().manual_seed(0), 4, task.seq_len)
+    b = task.batch(torch.Generator().manual_seed(0), 4)
     P = 12
     first = b.input_ids[:, 1 : 1 + P]
     second = b.input_ids[:, 1 + P : 1 + 2 * P]
@@ -121,3 +121,26 @@ def test_build_task_by_name():
         assert t.vocab_size > 1
         with pytest.raises(KeyError):
             build_task("nope")
+
+
+def test_length_units_are_consistent():
+    """Every eval length must describe a realisable sequence, and the training
+    condition must be one of them.
+
+    This is the regression test for a bug that silently evaluated copy and
+    induction at the wrong content length: ``eval_lengths`` are content lengths
+    for those tasks, so treating them as token lengths produced sequences with
+    ``(L-2)//2`` symbols -- a different task than the one trained on.
+    """
+    for task in TASKS:
+        L0 = task.train_eval_length()
+        assert L0 in task.eval_lengths or task.name == "charlm", (task.name, L0)
+        for L in task.eval_lengths:
+            b = task.batch(torch.Generator().manual_seed(0), 2, L)
+            if task.length_units == "symbols":
+                assert b.input_ids.shape[1] == 2 * L + 2, (task.name, L, b.input_ids.shape)
+            else:
+                assert b.input_ids.shape[1] == L, (task.name, L, b.input_ids.shape)
+        # the training condition reproduces the training-shaped batch
+        b0 = task.batch(torch.Generator().manual_seed(0), 2)
+        assert b0.input_ids.shape[1] == task.seq_len, (task.name, b0.input_ids.shape)

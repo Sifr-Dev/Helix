@@ -189,3 +189,132 @@ are scored on identical sequences.
 <!-- include: tables/cost.md -->
 
 <!-- include: tables/claim_checks.md -->
+
+## 5. Ablations
+
+### 5.1 E1 — does one attention layer fix copying?
+
+<!-- include: tables/ablations.md -->
+
+### 5.2 E2 — state width
+
+### 5.3 E3 — norm-preserving RG-LRU update
+
+### 5.4 E4 — FLOP matching
+
+## 6. Limitations
+
+1. **One scale.** 0.8M parameters, 4 layers, 20-30M tokens. This is a study of
+   what these architectures can learn at that scale, not evidence about what
+   they can learn at 10^10 parameters. The scale sweep (three sizes, §4.5) is
+   the only defence, and it spans less than two orders of magnitude.
+2. **One architecture per family.** The recurrence is the *simplest* selective
+   diagonal member of the family (two gates, no short convolution, no
+   normaliser, state width equal to `d_model` by default). A Mamba-2 block with
+   a shift-convolution, or an mLSTM with a covariance normaliser, could behave
+   differently — in particular, a short convolution gives a layer a genuine
+   short delay line that our block lacks, and that is exactly what copying
+   needs.
+3. **Unfused kernels.** The recurrence is implemented as a chunked scan in
+   PyTorch, not as a fused kernel. Its measured GPU throughput (about 2.5x
+   slower than attention here) is therefore an implementation artefact and
+   should be read as an upper bound on wall-clock cost, not as the cost of the
+   architecture. The CPU numbers are fairer, because both models are equally
+   unfused there, and the analytic FLOPs are implementation-independent.
+4. **Three seeds.** Enough to separate effects of the size we observe (0.96 vs
+   1.00 is a 4-point gap with sd 0.001; chance-level vs ceiling is not close),
+   not enough to resolve 1-2 point differences. Where differences are that
+   small we say so rather than ranking the models.
+5. **Synthetic retrieval is not language.** MQAR and copying are proxies for
+   the capability that matters, selected because they have known ground truth
+   and a known mechanism. They do not measure whether a model writes good
+   prose. CharLM is the only natural-ish task, and 1.1 MB of Shakespeare at
+   0.8M parameters is a toy.
+6. **Single corpus, single tokeniser.** CharLM uses characters, so the
+   vocabulary is 65 and the sequences are short in "token" terms. Word-level and
+   BPE results can differ because they change both the effective sequence
+   length and the entropy per token.
+
+## 7. Threats to validity
+
+**Construct.** Accuracy on a synthetic task is only evidence about the
+capability the task is meant to probe. Our induction task is shifted copy; a
+model could conceivably solve it by a mechanism other than an induction head
+(e.g. a learned period-`P` delay line). We mitigate by including the
+positional-offset control in `tests/test_tasks.py` (a fixed-lag copier scores at
+chance), but we do not mechanistically verify the circuit.
+
+**Internal.** The two architectures differ in more than the mixer: the recurrent
+model also has one extra RMSNorm (inside the mixer) and different
+parameterisation of its gates. Parameter counts are matched, FLOPs are reported,
+and every hyper-parameter is shared, but the comparison is not "everything else
+equal" in the strict sense; it cannot be, because the mixers need different
+parameters to do their jobs.
+
+**Statistical.** Three seeds per cell, reported with sample sd. No significance
+tests: with n=3 they would be theatre. Where sd is tiny relative to the effect
+(copying, induction) the effect is far outside seed noise; where it is not
+(CharLM, MQAR-hard) we do not claim a difference.
+
+**External.** One GPU (RTX 4060 Laptop), one PyTorch build, one thread count.
+Wall-clock and throughput numbers are machine-specific; the FLOP and state-byte
+numbers are not.
+
+**Researcher degrees of freedom.** We pre-registered the hypothesis and the
+thresholds, and the grid was defined before the results. Two decisions were made
+after pilot runs: the initialisation bug fix (§6 of the pre-registration) and the
+step budget, which was scaled up when the runs moved from CPU to GPU. Both are
+recorded, and both make the baselines *stronger*, not weaker: a bug fix that
+restores the recurrence's memory horizon can only help the recurrence, and a
+longer budget can only help the model that was still improving.
+
+## 8. What a real submission would need
+
+The honest gap between this and a paper is not the prose, it is the following:
+
+1. **A mechanistic explanation of the copy failure.** Measure the model's
+   effective memory kernel (Jacobian norm vs lag, or accuracy on a length-swept
+   copy task as in §4.3) and show *where* the information is lost. Right now we
+   show *that* it is lost.
+2. **At least one architecture per family that is not a strawman.** A Mamba-2
+   block with a causal short convolution, a DeltaNet-style delta rule, and an
+   mLSTM with a matrix state. The prediction from §6.2 is that a short
+   convolution closes part of the copy gap; that is a testable claim and it
+   would be the interesting result.
+3. **Scale.** At minimum 10x parameters and 10x tokens, with a scaling trend
+   rather than a single point. The scale sweep here is a placeholder for that.
+4. **A matched *wall-clock* comparison on fused kernels.** The whole practical
+   argument for these architectures is throughput and memory; measuring an
+   unfused reference implementation does not settle it.
+5. **A hybrid sweep, not a single hybrid point.** The interesting quantity is
+   the marginal value of the k-th attention layer as a function of k, which is
+   the actual design decision a practitioner faces.
+6. **Independent replication of the CharLM result.** The recurrent model's
+   better bits-per-character is the single result here that contradicts the
+   common intuition, and it is one corpus, one tokeniser, three seeds.
+
+## Appendix A. Reproducing
+
+<!-- include: tables/commands.md -->
+
+## Appendix B. Individual seeds
+
+<!-- figure: figures/fig7_seeds.png -->
+
+## Appendix C. Learning curves
+
+<!-- figure: figures/fig1_learning_curves.png -->
+
+## Appendix D. Figures
+
+<!-- figure: figures/fig2_main.png -->
+
+<!-- figure: figures/fig3_length_generalisation.png -->
+
+<!-- figure: figures/fig4_inference_cost.png -->
+
+<!-- figure: figures/fig5_ablations.png -->
+
+<!-- figure: figures/fig6_scale.png -->
+
+<!-- figure: figures/fig8_copy_length.png -->
