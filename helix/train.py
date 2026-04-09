@@ -100,7 +100,7 @@ def run(spec: dict, device: str = "auto") -> dict:
     for step in range(tcfg.steps):
         for g in opt.param_groups:
             g["lr"] = lr_at(step, tcfg)
-        batch = task.batch(gen, tcfg.batch_size, task.seq_len)
+        batch = task.batch(gen, tcfg.batch_size)
         ids = batch.input_ids.to(dev)
         labels = batch.labels.to(dev)
         logits, loss = model(ids, labels)
@@ -120,9 +120,11 @@ def run(spec: dict, device: str = "auto") -> dict:
                 seed=12345,
                 n_batches=4,
                 batch_size=tcfg.eval_batch_size,
-                lengths=(task.seq_len,),
+                lengths=(task.train_eval_length(),),
             )
-            eval_curve.append({"step": step + 1, "metrics": ev[str(task.seq_len)]})
+            eval_curve.append(
+                {"step": step + 1, "metrics": ev[str(task.train_eval_length())]}
+            )
     wall = time.perf_counter() - t0
 
     final = evaluate(
@@ -131,7 +133,7 @@ def run(spec: dict, device: str = "auto") -> dict:
         seed=12345,
         n_batches=tcfg.eval_batches,
         batch_size=tcfg.eval_batch_size,
-        lengths=tuple(task.eval_lengths) or (task.seq_len,),
+        lengths=tuple(task.eval_lengths) or (task.train_eval_length(),),
     )
 
     L = task.seq_len

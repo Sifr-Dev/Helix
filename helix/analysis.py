@@ -105,6 +105,17 @@ def mean_sd(values: list[float]) -> tuple[float, float, int]:
     return m, sd, n
 
 
+def train_len(task: dict) -> int:
+    """Evaluation length that corresponds to the training condition."""
+    if "train_eval_length" in task:
+        return task["train_eval_length"]
+    name = task["name"]
+    if name in ("copy", "induction"):
+        # both are `content_length` tokens wrapped as BOS + 2*L + SEP
+        return (task["seq_len"] - 2) // 2
+    return task["seq_len"]
+
+
 def eval_at(run: dict, length: int) -> float | None:
     ev = run["eval"]["by_length"]
     return ev.get(str(length), {}).get(run["_primary"])
@@ -134,7 +145,7 @@ def table_main(runs) -> str:
         if not cell(c, task, "transformer") or not cell(c, task, "recurrence"):
             continue
         tr, rr = cell(c, task, "transformer"), cell(c, task, "recurrence")
-        L = tr[0]["task"]["seq_len"]
+        L = train_len(tr[0]["task"])
         metric = tr[0]["_primary"]
         a = [eval_at(r, L) for r in tr]
         b = [eval_at(r, L) for r in rr]
@@ -163,7 +174,7 @@ def table_length_generalisation(runs) -> str:
         if not cell(c, task, "transformer"):
             continue
         tr = cell(c, task, "transformer")
-        L0 = tr[0]["task"]["seq_len"]
+        L0 = train_len(tr[0]["task"])
         metric = tr[0]["_primary"]
         lengths = [int(k) for k in tr[0]["eval"]["by_length"]]
         out += [
@@ -201,7 +212,7 @@ def table_ablation(runs) -> str:
         if not variants or not cell(c, task, "transformer"):
             continue
         tr = cell(c, task, "transformer")
-        L = tr[0]["task"]["seq_len"]
+        L = train_len(tr[0]["task"])
         metric = tr[0]["_primary"]
         m0, s0, n0 = mean_sd([eval_at(r, L) for r in tr])
         out += [
@@ -367,8 +378,9 @@ def fig_learning_curves(c, path):
             if not rs:
                 continue
             curves = [[p[1] for p in r["train"]["loss_curve"]] for r in rs]
-            steps = [p[0] * r["train"]["config"]["batch_size"] * r["task"]["seq_len"]
-                     for p, r in zip(rs[0]["train"]["loss_curve"], rs)]
+            batch = rs[0]["train"]["config"]["batch_size"]
+            seq_len = rs[0]["task"]["seq_len"]
+            steps = [p[0] * batch * seq_len for p in rs[0]["train"]["loss_curve"]]
             _seed_band(ax, steps, curves, COLOR[v], LABEL[v])
         ax.set_title(task)
         ax.set_xlabel("training tokens")
@@ -388,7 +400,7 @@ def fig_main_bars(c, path):
     if len(tasks) == 1:
         axes = [axes]
     for ax, task in zip(axes, tasks):
-        L = cell(c, task, "transformer")[0]["task"]["seq_len"]
+        L = train_len(cell(c, task, "transformer")[0]["task"])
         metric = cell(c, task, "transformer")[0]["_primary"]
         width = 0.36
         for i, v in enumerate(("transformer", "recurrence")):
@@ -416,7 +428,7 @@ def fig_length_gen(c, path):
         axes = [axes]
     for ax, task in zip(axes, tasks):
         rs_tr = cell(c, task, "transformer")
-        L0 = rs_tr[0]["task"]["seq_len"]
+        L0 = train_len(rs_tr[0]["task"])
         lengths = sorted(int(k) for k in rs_tr[0]["eval"]["by_length"])
         for v in ("transformer", "recurrence", "hybrid"):
             if not cell(c, task, v):
@@ -489,7 +501,7 @@ def fig_ablation(c, path):
         variants = [v for v in VARIANT_ORDER if cell(c, task, v)]
         xs, ys, es, labels = [], [], [], []
         for i, v in enumerate(variants):
-            L = cell(c, task, "transformer")[0]["task"]["seq_len"]
+            L = train_len(cell(c, task, "transformer")[0]["task"])
             vals = [eval_at(r, L) for r in cell(c, task, v)]
             m, s, _ = mean_sd([x for x in vals if x is not None])
             xs.append(i)
@@ -558,7 +570,7 @@ def table_scale(runs) -> str:
                 if not rs:
                     row.append("— |")
                     continue
-                L = rs[0]["task"]["seq_len"]
+                L = train_len(rs[0]["task"])
                 m, sd, n = mean_sd([eval_at(r, L) for r in rs])
                 row.append(f"{m:.3f} ± {sd:.3f} ({rs[0]['model']['params']:,}p) |")
             out.append(" ".join(row))
@@ -581,7 +593,7 @@ def fig_scale(c, path):
                 rs = cell(c, task, v, t)
                 if not rs:
                     continue
-                L = rs[0]["task"]["seq_len"]
+                L = train_len(rs[0]["task"])
                 m, sd, _ = mean_sd([eval_at(r, L) for r in rs])
                 pts.append((rs[0]["model"]["params"], m, sd))
             if not pts:
@@ -596,6 +608,76 @@ def fig_scale(c, path):
     axes[0].set_ylabel("metric at training length")
     axes[0].legend(frameon=False, fontsize=8)
     fig.suptitle("Does the gap close with scale?", y=1.02)
+    fig.tight_layout()
+    fig.savefig(path, dpi=140, bbox_inches="tight")
+    plt.close(fig)
+
+
+def _copy_len_tags(c):
+    tags = []
+    for k in c:
+        t = k[2]
+        if k[0] == "copy" and t.startswith("L") and t[1:].isdigit():
+            tags.append(int(t[1:]))
+    return sorted(set(tags))
+
+
+def table_copy_length(runs) -> str:
+    c = cells(runs)
+    ds = _copy_len_tags(c)
+    if not ds:
+        return "# Copy-length sweep\n\n*not run*\n"
+    out = [
+        "# Where does copying break? (fixed 4800 optimiser steps)",
+        "",
+        "Both architectures retrained from scratch at each copy length with the "
+        "same number of gradient updates, and evaluated at that length. The "
+        "`L64` row is an independent replication of the main-grid copy point.",
+        "",
+        "| copy length | tokens seen | Transformer | Gated recurrence | gap |",
+        "|---|---|---|---|---|",
+    ]
+    for D in ds:
+        tr = cell(c, "copy", "transformer", f"L{D}")
+        rr = cell(c, "copy", "recurrence", f"L{D}")
+        if not tr or not rr:
+            continue
+        L = train_len(tr[0]["task"])
+        mt, st, _ = mean_sd([eval_at(r, L) for r in tr])
+        mr, sr, _ = mean_sd([eval_at(r, L) for r in rr])
+        toks = tr[0]["train"]["tokens"] / 1e6
+        out.append(f"| {D} | {toks:.1f}M | {mt:.3f} ± {st:.3f} | {mr:.3f} ± {sr:.3f} | {mr-mt:+.3f} |")
+    return "\n".join(out) + "\n"
+
+
+def fig_copy_length(c, path):
+    ds = _copy_len_tags(c)
+    if not ds:
+        return
+    fig, ax = plt.subplots(figsize=(5.6, 3.6))
+    for v in ("transformer", "recurrence", "hybrid"):
+        xs, ys, es = [], [], []
+        for D in ds:
+            rs = cell(c, "copy", v, f"L{D}")
+            if not rs:
+                continue
+            L = train_len(rs[0]["task"])
+            m, sd, _ = mean_sd([eval_at(r, L) for r in rs])
+            xs.append(D)
+            ys.append(m)
+            es.append(sd)
+        if xs:
+            ax.errorbar(xs, ys, yerr=es, marker=MARKER[v], color=COLOR[v],
+                        label=LABEL[v], capsize=3)
+    ax.axhline(1 / 16, color="k", ls=":", lw=0.9)
+    ax.text(ds[0], 1 / 16 + 0.03, "chance (1/16)", fontsize=7)
+    ax.set_xscale("log", base=2)
+    ax.set_xlabel("number of tokens to copy (and train length)")
+    ax.set_ylabel("copy token accuracy")
+    ax.set_ylim(-0.03, 1.05)
+    ax.grid(alpha=0.25)
+    ax.legend(frameon=False, fontsize=8)
+    ax.set_title("Copying vs delay, 4800 steps each")
     fig.tight_layout()
     fig.savefig(path, dpi=140, bbox_inches="tight")
     plt.close(fig)
@@ -708,6 +790,7 @@ def main() -> int:
     (TABLES / "cost.md").write_text(table_cost(runs, inference))
     (TABLES / "claim_checks.md").write_text(table_claim_checks(runs))
     (TABLES / "scale.md").write_text(table_scale(runs))
+    (TABLES / "copy_length.md").write_text(table_copy_length(runs))
     write_csv(runs, TABLES / "all_runs.csv")
     write_commands(runs, TABLES / "commands.md")
 
@@ -717,6 +800,7 @@ def main() -> int:
     fig_ablation(c, FIGS / "fig5_ablations.png")
     fig_seeds(c, FIGS / "fig7_seeds.png")
     fig_scale(c, FIGS / "fig6_scale.png")
+    fig_copy_length(c, FIGS / "fig8_copy_length.png")
     if inference:
         fig_memory(inference, FIGS / "fig4_inference_cost.png")
 

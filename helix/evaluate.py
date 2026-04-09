@@ -24,7 +24,7 @@ def evaluate(
     """Return ``{length: {metric: value}}`` plus the primary metric at each length."""
     model.eval()
     device = next(model.parameters()).device
-    lengths = lengths or (task.seq_len,)
+    lengths = lengths or (task.train_eval_length(),)
     out: dict[str, dict[str, float]] = {}
     for L in lengths:
         gen = torch.Generator().manual_seed(seed + 7919 * L)

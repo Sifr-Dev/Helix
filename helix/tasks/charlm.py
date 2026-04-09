@@ -48,17 +48,17 @@ class CharLM(Task):
         return self.train_ids, self.val_ids
 
     def batch(
-        self, gen: torch.Generator, batch: int, seq_len: int | None = None, split: str = "train"
+        self, gen: torch.Generator, batch: int, length: int | None = None, split: str = "train"
     ) -> Batch:
-        T = seq_len or self.seq_len
+        T = length or self.seq_len
         src = self.train_ids if split == "train" else self.val_ids
         starts = torch.randint(0, len(src) - T - 1, (batch,), generator=gen)
         idx = starts[:, None] + torch.arange(T + 1)[None, :]
         chunk = src[idx]
         return Batch(chunk[:, :-1], chunk[:, 1:])
 
-    def batch_eval(self, gen, batch, seq_len=None) -> Batch:
-        return self.batch(gen, batch, seq_len, split="val")
+    def batch_eval(self, gen, batch, length=None) -> Batch:
+        return self.batch(gen, batch, length, split="val")
 
     def finalize(self, metrics):
         import math

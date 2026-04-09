@@ -47,8 +47,8 @@ class MQAR(Task):
         d.update(n_keys=self.n_keys, n_vals=self.n_vals, p_pair=self.p_pair)
         return d
 
-    def batch(self, gen: torch.Generator, batch: int, seq_len: int | None = None) -> Batch:
-        L = seq_len or self.seq_len
+    def batch(self, gen: torch.Generator, batch: int, length: int | None = None) -> Batch:
+        L = length or self.seq_len
         if L % 2:
             raise ValueError("MQAR sequence length must be even")
         slots = L // 2

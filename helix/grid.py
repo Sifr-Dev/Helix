@@ -64,8 +64,8 @@ ABLATIONS = (
 SCALE_POINTS = ((64, 2), (128, 4), (256, 6))
 
 
-def task_of(task_key: str):
-    return build_task(TASKS[task_key]["name"], **TASKS[task_key]["kwargs"])
+def task_of(task_key: str, kwargs: dict | None = None):
+    return build_task(TASKS[task_key]["name"], **(kwargs or TASKS[task_key]["kwargs"]))
 
 
 def steps_for(task_key: str) -> int:
@@ -74,7 +74,10 @@ def steps_for(task_key: str) -> int:
 
 
 def model_for(
-    task_key: str, variant: str, base: ModelConfig | None = None
+    task_key: str,
+    variant: str,
+    base: ModelConfig | None = None,
+    task_kwargs: dict | None = None,
 ) -> tuple[ModelConfig, dict]:
     """Resolve a variant name into a concrete config for this task's vocabulary.
 
@@ -83,7 +86,7 @@ def model_for(
     the *same* (d_model, n_layers); ``recurrence_flopmatch`` matches FLOPs/token
     instead, which necessarily costs parameters.
     """
-    task = task_of(task_key)
+    task = task_of(task_key, task_kwargs)
     ref = (base or BASE_MODEL).with_(vocab_size=task.vocab_size)
     n_ref = count_parameters(build_model(ref))
     fl_ref = flops_per_token(ref, task.seq_len)
@@ -158,8 +161,10 @@ def spec(
     tag: str = "",
     base: ModelConfig | None = None,
     lr: float = 1e-3,
+    task_kwargs: dict | None = None,
 ) -> dict:
-    cfg, match = model_for(task_key, variant, base=base)
+    kwargs = task_kwargs or TASKS[task_key]["kwargs"]
+    cfg, match = model_for(task_key, variant, base=base, task_kwargs=kwargs)
     tcfg = TrainConfig(
         steps=steps or steps_for(task_key),
         batch_size=BATCH,
@@ -171,7 +176,7 @@ def spec(
     rid = f"{task_key}__{variant}__s{seed}" + (f"__{tag}" if tag else "")
     return {
         "run_id": rid,
-        "task": {"name": TASKS[task_key]["name"], "kwargs": TASKS[task_key]["kwargs"]},
+        "task": {"name": TASKS[task_key]["name"], "kwargs": dict(kwargs)},
         "model": cfg.to_dict(),
         "train": tcfg.to_dict(),
         "match": match,
@@ -186,6 +191,34 @@ def spec(
     }
 
 
+COPY_LENGTHS = (4, 8, 16, 64, 128)
+COPY_LEN_STEPS = 4800
+
+
+def copy_length_runs() -> list[dict]:
+    """Copy accuracy as a function of the copy length, at fixed optimiser steps.
+
+    Steps are held fixed rather than tokens, because the number of gradient
+    updates is what usually decides whether a tiny model learns a task; the
+    token count (and hence the compute) is reported alongside.
+    """
+    out = []
+    for D in COPY_LENGTHS:
+        for variant in MAIN_VARIANTS:
+            for seed in SEEDS:
+                out.append(
+                    spec(
+                        "copy",
+                        variant,
+                        seed,
+                        steps=COPY_LEN_STEPS,
+                        tag=f"L{D}",
+                        task_kwargs={"data_len": D},
+                    )
+                )
+    return out
+
+
 def all_runs(profile: str = "main") -> list[dict]:
     if profile == "smoke":
         return [
@@ -193,6 +226,8 @@ def all_runs(profile: str = "main") -> list[dict]:
             for t in ("mqar", "copy")
             for v in ("transformer", "recurrence")
         ]
+    if profile == "copy_len":
+        return copy_length_runs()
     if profile == "pilot":
         return [
             spec(t, v, 0, steps=600, tag="pilot")

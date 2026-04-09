@@ -37,9 +37,14 @@ class Copy(Task):
     def seq_len(self) -> int:  # type: ignore[override]
         return 2 * self.data_len + 2
 
-    def batch(self, gen: torch.Generator, batch: int, seq_len: int | None = None) -> Batch:
-        # ``seq_len`` is interpreted as the number of tokens to copy.
-        D = (seq_len - 2) // 2 if seq_len else self.data_len
+    def train_eval_length(self) -> int:
+        return self.data_len
+
+    length_units = "symbols"
+
+    def batch(self, gen: torch.Generator, batch: int, length: int | None = None) -> Batch:
+        # ``length`` is the number of symbols to copy (not the token length).
+        D = length or self.data_len
         data = torch.randint(0, V_DATA, (batch, D), generator=gen)
         ids = torch.empty(batch, 2 * D + 2, dtype=torch.long)
         ids[:, 0] = BOS
@@ -50,6 +55,11 @@ class Copy(Task):
         labels = torch.full_like(ids, -100)
         labels[:, 1 + D : 2 * D + 1] = data  # predict each copy token
         return Batch(ids, labels)
+
+    def spec(self):
+        d = super().spec()
+        d["kwargs"] = {"data_len": self.data_len}
+        return d
 
     def score(self, logits, labels):
         correct, total = token_accuracy(logits, labels)

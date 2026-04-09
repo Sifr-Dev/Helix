@@ -37,8 +37,13 @@ class Induction(Task):
     def seq_len(self) -> int:  # type: ignore[override]
         return 2 * self.period + 2
 
-    def batch(self, gen: torch.Generator, batch: int, seq_len: int | None = None) -> Batch:
-        P = (seq_len - 2) // 2 if seq_len else self.period
+    def train_eval_length(self) -> int:
+        return self.period
+
+    length_units = "symbols"
+
+    def batch(self, gen: torch.Generator, batch: int, length: int | None = None) -> Batch:
+        P = length or self.period  # ``length`` is the period, not the token length
         s = torch.randint(0, V_DATA, (batch, P), generator=gen)
         ids = torch.empty(batch, 2 * P + 2, dtype=torch.long)
         ids[:, 0] = BOS
@@ -52,6 +57,11 @@ class Induction(Task):
         labels[:, 1 + P : 2 * P] = s[:, 1:]
         labels[:, 2 * P] = EOS
         return Batch(ids, labels)
+
+    def spec(self):
+        d = super().spec()
+        d["kwargs"] = {"period": self.period}
+        return d
 
     def score(self, logits, labels):
         correct, total = token_accuracy(logits, labels)
