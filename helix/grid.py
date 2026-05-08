@@ -242,7 +242,7 @@ def all_runs(profile: str = "main") -> list[dict]:
         runs.append(spec(task_key, variant, seed))
     # scale sweep on the two retrieval tasks
     for (d_model, n_layers), task_key, variant, seed in product(
-        SCALE_POINTS, ("copy", "mqar"), MAIN_VARIANTS, SEEDS
+        SCALE_POINTS, ("copy",), MAIN_VARIANTS, SEEDS
     ):
         if (d_model, n_layers) == (128, 4):
             continue  # already in the main grid
