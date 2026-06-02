@@ -40,6 +40,8 @@ def n_attention_layers(cfg: ModelConfig) -> int:
         return cfg.n_layers
     if cfg.mixer == "recurrence":
         return 0
+    if cfg.attn_where == "last":
+        return 1
     return sum(1 for i in range(cfg.n_layers) if i % cfg.attn_every == 0)
 
 

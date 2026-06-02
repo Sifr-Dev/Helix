@@ -34,6 +34,9 @@ class ModelConfig:
     # ``i % attn_every == 0``.  ``attn_every=4`` with 4 layers -> 1 attention
     # layer at the bottom, 3 recurrent layers above it (RecurrentGemma-style).
     attn_every: int = 4
+    # "first": attention on layer 0 (RecurrentGemma pattern).
+    # "last":  attention on the final layer, i.e. at the readout.
+    attn_where: str = "first"
 
     # Recurrent mixer
     state_dim: int | None = None  # defaults to d_model
