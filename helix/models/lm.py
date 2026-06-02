@@ -70,7 +70,10 @@ class HelixLM(nn.Module):
             return "attention"
         if m == "recurrence":
             return "recurrence"
-        # hybrid: attention on every attn_every-th layer starting at 0
+        # hybrid: attention on every attn_every-th layer starting at 0, or on
+        # the final layer only (``attn_where="last"``).
+        if self.cfg.attn_where == "last":
+            return "attention" if i == self.cfg.n_layers - 1 else "recurrence"
         return "attention" if i % self.cfg.attn_every == 0 else "recurrence"
 
     def _init_weights(self) -> None:

@@ -58,6 +58,8 @@ ABLATIONS = (
     ("copy", "recurrence_s32"),
     ("copy", "recurrence_rglru"),
     ("mqar", "recurrence_s32"),
+    ("copy", "hybrid_top"),
+    ("mqar", "hybrid_top"),
 )
 
 # (d_model, n_layers) for the scale sweep; the 128/4 point is the main grid.
@@ -102,6 +104,8 @@ def model_for(
         cand, target, fn = ref.with_(mixer="recurrence"), n_ref, n_params
     elif variant == "hybrid":
         cand, target, fn = ref.with_(mixer="hybrid", attn_every=4), n_ref, n_params
+    elif variant == "hybrid_top":
+        cand, target, fn = ref.with_(mixer="hybrid", attn_where="last"), n_ref, n_params
     elif variant == "recurrence_flopmatch":
         cand, target, fn = ref.with_(mixer="recurrence"), float(fl_ref), n_flops
     elif variant == "recurrence_s32":
