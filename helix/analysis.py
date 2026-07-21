@@ -162,6 +162,17 @@ def table_main(runs) -> str:
         lines.append(
             f"| {task} (L={L}) | {metric} | {fmt(ma, sa, na)} | {fmt(mb, sb, nb)} | {gap} |"
         )
+        # Copying has a second, stricter metric that separates "mostly right"
+        # from "right": report it on its own row rather than burying it.
+        if "exact_match" in tr[0]["eval"]["by_length"][str(L)]:
+            ea = [r["eval"]["by_length"][str(L)]["exact_match"] for r in tr]
+            eb = [r["eval"]["by_length"][str(L)]["exact_match"] for r in rr]
+            mea, sea, _ = mean_sd(ea)
+            meb, seb, _ = mean_sd(eb)
+            lines.append(
+                f"| {task} (L={L}) | exact_match | {fmt(mea, sea, na)} | "
+                f"{fmt(meb, seb, nb)} | {meb - mea:+.3f} |"
+            )
     return "\n".join(lines) + "\n"
 
 
@@ -375,7 +386,7 @@ def _seed_band(ax, steps, curves, color, label, linestyle="-"):
 
 
 def fig_learning_curves(c, path):
-    fig, axes = plt.subplots(1, len(TASK_ORDER), figsize=(4 * len(TASK_ORDER), 3.4))
+    fig, axes = plt.subplots(1, len(TASK_ORDER), figsize=(3.6 * len(TASK_ORDER), 3.4))
     for ax, task in zip(axes, TASK_ORDER):
         for v in ("transformer", "recurrence"):
             rs = cell(c, task, v)
@@ -400,7 +411,7 @@ def fig_learning_curves(c, path):
 
 def fig_main_bars(c, path):
     tasks = [t for t in TASK_ORDER if cell(c, t, "transformer") and cell(c, t, "recurrence")]
-    fig, axes = plt.subplots(1, len(tasks), figsize=(3.3 * len(tasks), 3.4))
+    fig, axes = plt.subplots(1, len(tasks), figsize=(2.9 * len(tasks), 3.4))
     if len(tasks) == 1:
         axes = [axes]
     for ax, task in zip(axes, tasks):
@@ -515,12 +526,14 @@ def fig_ablation(c, path):
             ax.bar(i, m, 0.65, yerr=s, color=COLOR.get(v, "#333"), capsize=3)
             ax.text(i, m + s + 0.015, f"{m:.2f}", ha="center", fontsize=7)
         ax.set_xticks(xs)
-        ax.set_xticklabels([l.replace(" (", "\n(") for l in labels], fontsize=7, rotation=0)
+        ax.set_xticklabels(
+            [l.replace(" (", "\n(") for l in labels], fontsize=7, rotation=35, ha="right"
+        )
         ax.set_title(task)
         ax.set_ylim(0, 1.1)
         ax.grid(axis="y", alpha=0.25)
     axes[0].set_ylabel("metric at training length")
-    fig.suptitle("Ablations (mean ± sd, 3 seeds)", y=1.02)
+    fig.suptitle("Ablations (mean ± sd, 3 seeds)", y=1.04)
     fig.tight_layout()
     fig.savefig(path, dpi=140, bbox_inches="tight")
     plt.close(fig)
@@ -740,7 +753,7 @@ def write_commands(runs, path):
     path.write_text("\n".join(lines) + "\n")
 
 
-def render_report() -> None:
+def render_report(write: bool = True) -> str:
     """Expand ``<!-- include: path -->`` markers in the report template.
 
     The report is generated from ``docs/REPORT.template.md`` so that no table in
@@ -749,7 +762,7 @@ def render_report() -> None:
     """
     tmpl = ROOT / "docs/REPORT.template.md"
     if not tmpl.exists():
-        return
+        return ""
     out_lines = []
     for line in tmpl.read_text().splitlines():
         stripped = line.strip()
@@ -769,10 +782,24 @@ def render_report() -> None:
                 out_lines.append(f"*({rel} not generated yet)*")
         else:
             out_lines.append(line)
-    (ROOT / "REPORT.md").write_text("\n".join(out_lines) + "\n")
+    text = "\n".join(out_lines) + "\n"
+    if write:
+        (ROOT / "REPORT.md").write_text(text)
+    return text
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    import sys
+
+    argv = sys.argv[1:] if argv is None else argv
+    if "--check" in argv:
+        current = ROOT / "REPORT.md"
+        rendered = render_report(write=False)
+        if not current.exists() or current.read_text() != rendered:
+            print("REPORT.md is out of date; run: uv run python -m helix.analysis")
+            return 1
+        print("REPORT.md matches results/raw")
+        return 0
     TABLES.mkdir(parents=True, exist_ok=True)
     FIGS.mkdir(parents=True, exist_ok=True)
     runs = load_runs()

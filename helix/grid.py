@@ -98,7 +98,7 @@ def model_for(
     if variant == "transformer":
         return ref, {"matched_on": "n/a", "params": n_ref}
     if variant == "transformer_abs":
-        cfg = ref.with_(pos_emb="abs", max_pos=1024)
+        cfg = ref.with_(pos_emb="abs", max_pos=2048)
         return cfg, {"matched_on": "n/a", "params": count_parameters(build_model(cfg))}
     if variant == "recurrence":
         cand, target, fn = ref.with_(mixer="recurrence"), n_ref, n_params

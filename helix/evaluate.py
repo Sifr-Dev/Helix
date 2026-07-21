@@ -26,12 +26,19 @@ def evaluate(
     device = next(model.parameters()).device
     lengths = lengths or (task.train_eval_length(),)
     out: dict[str, dict[str, float]] = {}
+    n_heads = getattr(getattr(model, "cfg", None), "n_heads", 1)
     for L in lengths:
         gen = torch.Generator().manual_seed(seed + 7919 * L)
+        # Attention materialises a (batch, heads, T, T) score tensor. Keep that
+        # under a fixed float budget so that evaluating an 8x-length sequence
+        # does not depend on how much VRAM happens to be free. The budget is
+        # chosen so that every configuration in the main grid keeps its full
+        # evaluation batch, i.e. existing numbers are unaffected.
+        bs = max(4, min(batch_size, int(3e8 // max(1, n_heads * L * L))))
         num: dict[str, float] = {}
         den: dict[str, float] = {}
         for _ in range(n_batches):
-            batch = task.batch_eval(gen, batch_size, L)
+            batch = task.batch_eval(gen, bs, L)
             ids = batch.input_ids.to(device)
             labels = batch.labels.to(device)
             logits, _ = model(ids)

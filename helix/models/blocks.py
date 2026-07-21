@@ -169,8 +169,12 @@ class RecurrentMixer(nn.Module):
         self.c = c
         self.chunk_size = chunk_size
         self.update = update
-        self.w_r = nn.Linear(d_model, d_model, bias=True)
-        self.w_i = nn.Linear(d_model, d_model, bias=True)
+        # The recurrence operates in state space, so the decay and the write
+        # gate are state_dim wide. When state_dim == d_model (the default) this
+        # is shape-identical to a d_model-wide parameterisation; the distinction
+        # only matters for the state-width ablation.
+        self.w_r = nn.Linear(d_model, state_dim, bias=True)
+        self.w_i = nn.Linear(d_model, state_dim, bias=True)
         self.w_u = nn.Linear(d_model, state_dim, bias=False)
         self.w_o = nn.Linear(state_dim, d_model, bias=False)
         self.w_g = nn.Linear(d_model, d_model, bias=False)
