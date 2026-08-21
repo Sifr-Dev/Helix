@@ -195,7 +195,7 @@ def spec(
     }
 
 
-COPY_LENGTHS = (4, 8, 16, 64, 128)
+COPY_LENGTHS = (4, 16, 64, 128)
 COPY_LEN_STEPS = 4800
 
 
