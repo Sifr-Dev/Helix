@@ -180,118 +180,283 @@ are scored on identical sequences.
 
 <!-- include: tables/main.md -->
 
+![main](results/figures/fig2_main.png)
+
+**Reading the table.** Three results are unambiguous and one is not.
+
+1. **Associative recall is not where the recurrence loses.** On 8-key MQAR it
+   reaches 96.0% against the Transformer's 100%, and it keeps 93-94% when the
+   sequence is stretched to 2x and 3x the training length. This is the
+   opposite of what "efficient models cannot recall" would predict, and it is
+   consistent with the state being *large enough* for eight items.
+2. **Copying is.** The gap here is the paper's central fact, and it is
+   qualitative rather than quantitative once you look at the right metric: the
+   recurrence gets most individual tokens right but essentially never produces
+   a correct *string* (exact match on the table's second row).
+3. **Induction is where it loses most.** The task is shifted copy, so it
+   requires matching the current token against the prefix and emitting what
+   followed it — a content-addressable read. The recurrence does learn it, but
+   far more slowly and to a much lower ceiling, and its training curve is still
+   rising when the budget ends.
+4. **Character-level language modelling does not separate them.** The
+   difference in bits-per-character is smaller than the seed-to-seed spread.
+   Whatever the recurrence is losing on the retrieval tasks, it is not losing
+   it on next-character prediction.
+
+### 4.1 Copying: wrong at the trained delay, worse off it
+
+<!-- include: tables/copy_length.md -->
+
+![copy length](results/figures/fig8_copy_length.png)
+
 <!-- include: tables/length_generalisation.md -->
 
-<!-- include: tables/ablations.md -->
+![length generalisation](results/figures/fig3_length_generalisation.png)
 
-<!-- include: tables/scale.md -->
+The length-generalisation table is the most informative object in this report.
+The Transformer with ALiBi is flat at 1.00 from 0.5x to 4x its training length
+on copying, and 0.999 at 8x. The recurrence is not merely worse: it is
+*non-monotone*. Its accuracy at half the training length is far below its
+accuracy at the training length, and it collapses beyond it.
+
+That pattern is the signature of a model that has learned a *fixed delay*
+rather than a copy operation. A diagonal linear recurrence is a bank of
+exponential filters: with a constant decay `r`, the response to an impulse at
+lag `k` is proportional to `(1-r) r^k`, which is maximal at `k = 0` and decays
+monotonically. It can smooth, and with input-dependent gates it can hold, but
+it has no unit-delay element. Any copying it achieves must therefore come from
+a configuration of decays tuned to one particular delay — which is exactly what
+we observe: it works at the delay it was trained on and fails at other delays,
+including *shorter* ones. Stacking four such layers with input-dependent gates
+evidently lets the model approximate a delay line, and the copy-length sweep
+shows how the approximation's quality depends on that delay.
+
+We want to be careful about what this does and does not show. It does not show
+that recurrences cannot copy: at the trained delay this one copies 82% of
+tokens. It shows that it cannot copy *robustly across delays*, that it never
+produces an exact string, and that the failure mode is structural rather than
+a matter of insufficient training — the Transformer is at ceiling after 500
+steps while the recurrence is still climbing after 4800.
+
+### 4.2 Cost
 
 <!-- include: tables/cost.md -->
 
+![inference cost](results/figures/fig4_inference_cost.png)
+
+The state-size difference is the one claim in this report that is not a
+statistical claim at all. After 2048 tokens the Transformer must hold a KV
+cache whose size is fixed by the architecture and the context; the recurrent
+model holds four vectors of 128 floats. The ratio is a property of the
+architectures, not of the training run, and the measured tensor sizes agree
+with the analytic formula to the byte.
+
+Decode throughput is a different matter. On CPU both models are equally
+unfused and the recurrence's advantage is real but much smaller than the state
+ratio, because at these sizes the per-token cost is dominated by Python and
+kernel-launch overhead rather than by arithmetic. On GPU the recurrence is
+*slower* in this implementation, because its scan is a sequential loop over
+chunks while attention is a handful of large matmuls. We report that honestly:
+a fused selective-scan kernel is the entire reason Mamba-class models are fast,
+and this artifact does not have one.
+
+### 4.3 Pre-registered predictions
+
 <!-- include: tables/claim_checks.md -->
+
+The check is mechanical: `helix/analysis.py` recomputes each prediction from
+`results/raw/` against the thresholds fixed in `docs/PREREGISTRATION.md`.
 
 ## 5. Ablations
 
-### 5.1 E1 — does one attention layer fix copying?
+All exploratory. None of these enters the abstract.
+
+### 5.1 Where the attention layer goes (E1)
 
 <!-- include: tables/ablations.md -->
 
-### 5.2 E2 — state width
+![ablations](results/figures/fig5_ablations.png)
 
-### 5.3 E3 — norm-preserving RG-LRU update
+The first ablation we ran was the obvious one: put a single attention layer at
+the bottom of an otherwise recurrent stack, as Griffin and RecurrentGemma do.
+It did not help copying at all — the hybrid copied exactly as badly as the pure
+recurrence.
 
-### 5.4 E4 — FLOP matching
+That negative result is informative, because it tells you *where* the recall has
+to happen. In a bottom-attention hybrid the upper three layers still compress
+the sequence into a fixed-size state before the output head sees it, so the
+content-addressable read is immediately destroyed. The `hybrid_top` row moves
+the single attention layer to the last layer, adjacent to the readout, which is
+the configuration that the mechanism argument predicts should work. The
+comparison between the two hybrid rows is the ablation we would have designed in
+advance had we thought about it for another minute, and it is the one we would
+extend in a follow-up.
 
-## 6. Limitations
+### 5.2 State width (E2)
+
+Shrinking the recurrent state from 128 to 32 channels leaves the parameter count
+matched (the MLP grows to compensate) and cuts the per-token FLOPs a little. The
+prediction was that this hurts copying more than recall, because copying has to
+hold many more distinct items at once. The table reports what actually
+happened.
+
+### 5.3 Update rule (E3)
+
+The norm-preserving variant of the RG-LRU update —
+`h_t = a_t h_{t-1} + sqrt(1-a_t^2)(i_t u_t)` with `a_t = sqrt(1-r_t^2)` — did not
+learn the copying task at all. In all three seeds its training loss sat at the
+uniform-prediction value (`ln 16 = 2.773`) from the first ten steps to the end of
+the budget, and evaluation accuracy is chance.
+
+We report this as a **failure of the variant under our recipe, not as evidence
+about the update rule**. The most likely cause is an optimisation pathology of
+the parameterisation rather than a lack of expressivity: `a = sqrt(1-r^2)` has a
+singular derivative as `r -> 0`, which is exactly the "hold" regime copying
+needs, and with gradient clipping the model cannot walk into it from our
+initialisation (`r ~ 0.95`). Distinguishing "hard to optimise" from
+"cannot represent" would require either a different initialisation for that
+variant or a direct fit of a delay line, and we did neither.
+
+This is the one ablation whose negative result we do not interpret, and it is a
+good illustration of why "architecture X fails task Y" needs the loss curve
+printed next to it: the number (chance accuracy) is the same as the pure
+recurrence's, but the diagnoses are completely different.
+
+### 5.4 Compute matching (E4)
+
+At equal parameters the recurrent model uses 7-14% fewer FLOPs per token than
+attention, because attention's quadratic term is small at these lengths. That is
+a confound in the *recurrence's* favour, so it cannot explain a recurrence loss
+— but it can explain a recurrence win, and it is exactly the kind of asymmetry
+that makes cross-architecture comparisons unreliable.
+
+The `recurrence_flopmatch` row removes it by growing the MLP until FLOPs/token
+match exactly, which costs ~8% more parameters. The result is unchanged: the
+recurrence's copy accuracy with 8% *more* parameters and exactly matched FLOPs
+is statistically indistinguishable from the parameter-matched version. Whatever
+limits copying here, it is not budget.
+
+## 6. Does the gap close with scale?
+
+<!-- include: tables/scale.md -->
+
+![scale](results/figures/fig6_scale.png)
+
+## 7. Discussion
+
+Three things are true at once and they are usually stated separately:
+
+* A fixed-size recurrent state is **sufficient** for the retrieval that
+  language models mostly do at short range. Our recurrence matches attention on
+  8-item associative recall and on next-character prediction, at 8-15% fewer
+  FLOPs per token.
+* It is **insufficient** for exact, length-robust recall. Copying degenerates
+  from exact to approximate, and the approximation is tied to the delay it was
+  trained on. Induction, which requires exactly that operation, is where the
+  gap is largest.
+* The state saving is real and large (three to four orders of magnitude at
+  2k-4k tokens), which is why the hybrid question matters commercially even
+  though the capability question is unresolved.
+
+The pattern is consistent with the theory in `docs/SURVEY.md` §3: what a
+recurrence lacks is not "memory" in the generic sense but *content addressing*
+into an unbounded set of items. Eight key-value pairs fit in 128 dimensions;
+sixty-four arbitrary symbols, addressed by position, do not, and the model
+falls back to a blur.
+
+## 8. Limitations
 
 1. **One scale.** 0.8M parameters, 4 layers, 20-30M tokens. This is a study of
    what these architectures can learn at that scale, not evidence about what
-   they can learn at 10^10 parameters. The scale sweep (three sizes, §4.5) is
-   the only defence, and it spans less than two orders of magnitude.
+   they can learn at 10^10 parameters. The scale sweep (three sizes, §6) is the
+   only defence, and it spans less than two orders of magnitude.
 2. **One architecture per family.** The recurrence is the *simplest* selective
-   diagonal member of the family (two gates, no short convolution, no
-   normaliser, state width equal to `d_model` by default). A Mamba-2 block with
-   a shift-convolution, or an mLSTM with a covariance normaliser, could behave
-   differently — in particular, a short convolution gives a layer a genuine
-   short delay line that our block lacks, and that is exactly what copying
-   needs.
-3. **Unfused kernels.** The recurrence is implemented as a chunked scan in
-   PyTorch, not as a fused kernel. Its measured GPU throughput (about 2.5x
-   slower than attention here) is therefore an implementation artefact and
-   should be read as an upper bound on wall-clock cost, not as the cost of the
-   architecture. The CPU numbers are fairer, because both models are equally
-   unfused there, and the analytic FLOPs are implementation-independent.
-4. **Three seeds.** Enough to separate effects of the size we observe (0.96 vs
-   1.00 is a 4-point gap with sd 0.001; chance-level vs ceiling is not close),
-   not enough to resolve 1-2 point differences. Where differences are that
-   small we say so rather than ranking the models.
-5. **Synthetic retrieval is not language.** MQAR and copying are proxies for
-   the capability that matters, selected because they have known ground truth
-   and a known mechanism. They do not measure whether a model writes good
-   prose. CharLM is the only natural-ish task, and 1.1 MB of Shakespeare at
-   0.8M parameters is a toy.
-6. **Single corpus, single tokeniser.** CharLM uses characters, so the
-   vocabulary is 65 and the sequences are short in "token" terms. Word-level and
-   BPE results can differ because they change both the effective sequence
-   length and the entropy per token.
+   diagonal member of the family: two gates, no short convolution, no
+   normaliser, state width equal to `d_model`. A Mamba-2 block with a causal
+   short convolution, or an mLSTM with a covariance normaliser, could behave
+   differently — in particular a short convolution gives a layer a genuine
+   short delay line, and a delay line is exactly what our copying analysis says
+   is missing. This is the single most important caveat in the report.
+3. **Unfused kernels.** The recurrence is a chunked scan in PyTorch, not a fused
+   kernel. Its measured GPU throughput is therefore an implementation artefact;
+   the CPU numbers are fairer (both models are equally unfused there) and the
+   analytic FLOPs are implementation-independent.
+4. **Three seeds.** Enough to separate the effects we observe, not enough to
+   resolve 1-2 point differences. Where differences are that small we say so
+   instead of ranking the models.
+5. **Synthetic retrieval is not language.** MQAR and copying are proxies with
+   known ground truth and a known mechanism; they do not measure whether a
+   model writes good prose. CharLM is the only natural-ish task, and 1.1 MB of
+   Shakespeare at 0.8M parameters is a toy.
+6. **The recurrence was still improving when the budget ran out** on copying
+   and induction. The direction of the *remaining* gap is therefore unknown;
+   what is known is the shape of the curve (approximate, delay-specific) and the
+   Transformer's ceiling.
+7. **Single corpus, character tokenisation.** CharLM uses characters, so
+   vocabulary is 65 and sequences are short in token terms. Word-level and BPE
+   results can differ because they change both the effective sequence length
+   and the entropy per token.
 
-## 7. Threats to validity
+## 9. Threats to validity
 
 **Construct.** Accuracy on a synthetic task is only evidence about the
 capability the task is meant to probe. Our induction task is shifted copy; a
-model could conceivably solve it by a mechanism other than an induction head
-(e.g. a learned period-`P` delay line). We mitigate by including the
-positional-offset control in `tests/test_tasks.py` (a fixed-lag copier scores at
-chance), but we do not mechanistically verify the circuit.
+model could solve it by a mechanism other than an induction head (for instance
+a learned period-`P` delay line). `tests/test_tasks.py` includes the
+positional-offset control (a fixed-lag copier scores at chance), but we do not
+mechanistically verify the circuit.
 
 **Internal.** The two architectures differ in more than the mixer: the recurrent
-model also has one extra RMSNorm (inside the mixer) and different
-parameterisation of its gates. Parameter counts are matched, FLOPs are reported,
-and every hyper-parameter is shared, but the comparison is not "everything else
-equal" in the strict sense; it cannot be, because the mixers need different
-parameters to do their jobs.
+model has an extra RMSNorm inside the mixer and a different parameterisation of
+its gates, and its MLP width is smaller to compensate. Parameter counts are
+matched to 0.2%, FLOPs are reported, and every hyper-parameter is shared, but
+"everything else equal" is not achievable in the strict sense when the mixers
+need different parameters to do their jobs.
 
-**Statistical.** Three seeds per cell, reported with sample sd. No significance
+**Statistical.** Three seeds per cell, sample sd reported, no significance
 tests: with n=3 they would be theatre. Where sd is tiny relative to the effect
-(copying, induction) the effect is far outside seed noise; where it is not
-(CharLM, MQAR-hard) we do not claim a difference.
+the effect is far outside seed noise; where it is not (CharLM) we do not claim a
+difference.
 
-**External.** One GPU (RTX 4060 Laptop), one PyTorch build, one thread count.
-Wall-clock and throughput numbers are machine-specific; the FLOP and state-byte
-numbers are not.
+**External.** One GPU, one PyTorch build, one thread count. Wall-clock and
+throughput are machine-specific; FLOPs and state bytes are not.
 
-**Researcher degrees of freedom.** We pre-registered the hypothesis and the
-thresholds, and the grid was defined before the results. Two decisions were made
-after pilot runs: the initialisation bug fix (§6 of the pre-registration) and the
-step budget, which was scaled up when the runs moved from CPU to GPU. Both are
-recorded, and both make the baselines *stronger*, not weaker: a bug fix that
-restores the recurrence's memory horizon can only help the recurrence, and a
-longer budget can only help the model that was still improving.
+**Researcher degrees of freedom.** The hypothesis and its thresholds were
+pre-registered and the grid was fixed before the results. Two decisions changed
+after pilots: an initialisation bug fix (which can only help the recurrence) and
+the step budget, which grew when the runs moved from CPU to GPU (which also
+favours whichever model is still improving, i.e. the recurrence on the retrieval
+tasks). Both are recorded in `docs/PREREGISTRATION.md` §6. One evaluation bug
+was found and fixed after the first copy/induction runs; those runs were
+re-executed with identical seeds and the stale files are archived in
+`results/calibration/stale_eval_length_bug/` rather than deleted.
 
-## 8. What a real submission would need
+## 10. What a real submission would need
 
-The honest gap between this and a paper is not the prose, it is the following:
+The gap between this and a paper is not the prose:
 
-1. **A mechanistic explanation of the copy failure.** Measure the model's
-   effective memory kernel (Jacobian norm vs lag, or accuracy on a length-swept
-   copy task as in §4.3) and show *where* the information is lost. Right now we
-   show *that* it is lost.
-2. **At least one architecture per family that is not a strawman.** A Mamba-2
-   block with a causal short convolution, a DeltaNet-style delta rule, and an
-   mLSTM with a matrix state. The prediction from §6.2 is that a short
-   convolution closes part of the copy gap; that is a testable claim and it
-   would be the interesting result.
-3. **Scale.** At minimum 10x parameters and 10x tokens, with a scaling trend
-   rather than a single point. The scale sweep here is a placeholder for that.
-4. **A matched *wall-clock* comparison on fused kernels.** The whole practical
-   argument for these architectures is throughput and memory; measuring an
-   unfused reference implementation does not settle it.
-5. **A hybrid sweep, not a single hybrid point.** The interesting quantity is
-   the marginal value of the k-th attention layer as a function of k, which is
-   the actual design decision a practitioner faces.
-6. **Independent replication of the CharLM result.** The recurrent model's
-   better bits-per-character is the single result here that contradicts the
-   common intuition, and it is one corpus, one tokeniser, three seeds.
+1. **A mechanistic measurement of the memory kernel.** We infer a fixed-delay
+   echo from the *shape* of the length-generalisation curve. The direct
+   measurement is a Jacobian-norm-versus-lag profile, or an ablation that adds a
+   short convolution to the recurrence and shows the copy gap closing. That
+   would turn the inference into a measurement.
+2. **A non-strawman recurrence.** Mamba-2 with a causal depthwise convolution,
+   a DeltaNet-style delta rule, and an mLSTM with a matrix state — three
+   variants, matched, on the same four tasks. The prediction from §4.1 is that
+   the convolution closes part of the copy gap and none of the induction gap;
+   that is a falsifiable claim worth a paper.
+3. **Scale.** At minimum an order of magnitude in parameters and tokens, with a
+   trend rather than three points. The scale sweep here is a placeholder.
+4. **Fused kernels and a matched wall-clock comparison.** The practical argument
+   for these architectures is throughput and memory, and measuring an unfused
+   reference implementation does not settle it.
+5. **A hybrid sweep.** The interesting quantity is the marginal value of the
+   k-th attention layer as a function of k and of its position, which is the
+   actual design decision a practitioner faces. We have two points out of the
+   four possible positions.
+6. **A replication of the CharLM result** on a second corpus and a BPE
+   tokeniser, since "the recurrence is not worse at next-character prediction"
+   is the result most likely to be a property of this toy setup.
 
 ## Appendix A. Reproducing
 
@@ -305,16 +470,9 @@ The honest gap between this and a paper is not the prose, it is the following:
 
 <!-- figure: figures/fig1_learning_curves.png -->
 
-## Appendix D. Figures
+## Appendix D. Environment
 
-<!-- figure: figures/fig2_main.png -->
-
-<!-- figure: figures/fig3_length_generalisation.png -->
-
-<!-- figure: figures/fig4_inference_cost.png -->
-
-<!-- figure: figures/fig5_ablations.png -->
-
-<!-- figure: figures/fig6_scale.png -->
-
-<!-- figure: figures/fig8_copy_length.png -->
+Every result JSON records the device, torch version, platform, thread count and
+git sha of the run. The grid was produced on a single RTX 4060 Laptop (8 GB) with
+four runs in flight at a time, two CPU threads each, fp32 (no TF32, no AMP).
+Inference benchmarks were run on both that GPU and 16-thread CPU.
