@@ -54,6 +54,10 @@ def launch(spec: dict, threads: int, device: str) -> tuple[str, float, int]:
         OMP_NUM_THREADS=str(threads),
         MKL_NUM_THREADS=str(threads),
         TOKENIZERS_PARALLELISM="false",
+        # Long-sequence evaluation allocates a (batch, heads, T, T) score
+        # tensor; several concurrent runs can fragment 8 GB of VRAM. This costs
+        # nothing and removes a whole class of spurious OOM.
+        PYTORCH_CUDA_ALLOC_CONF="expandable_segments:True",
     )
     t0 = time.time()
     with open(log, "w") as fh:

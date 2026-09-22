@@ -143,8 +143,8 @@ class RecurrentMixer(nn.Module):
     the decay constant is ``c = 1`` rather than Griffin's ``c = 8`` (at
     ``d_model = 128`` with <=256-token sequences, ``c = 8`` saturates the
     gate near zero and the model cannot represent long delays), and the default
-    update is the convex form.  ``tests/test_blocks.py`` pins the exact
-    semantics.
+    update is the convex form.  ``tests/test_shapes.py`` pins the exact
+    semantics and ``tests/test_init.py`` pins the initialisation.
 
     Training uses a chunked parallel scan (``chunk_size``): the recurrence is
     evaluated independently inside chunks of C steps (C sequential steps,
