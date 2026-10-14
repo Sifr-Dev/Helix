@@ -156,7 +156,7 @@ def table_main(runs) -> str:
         ma, sa, na = mean_sd(a)
         mb, sb, nb = mean_sd(b)
         if metric == "bpc":
-            gap = f"+{ma - mb:+.3f} (rec is {'better' if mb < ma else 'worse'})"
+            gap = f"{ma - mb:+.3f} bpc (rec is {'better' if mb < ma else 'worse'})"
         else:
             gap = f"{mb - ma:+.3f}"
         lines.append(
@@ -192,15 +192,16 @@ def table_length_generalisation(runs) -> str:
         L0 = train_len(tr[0]["task"])
         metric = tr[0]["_primary"]
         lengths = [int(k) for k in tr[0]["eval"]["by_length"]]
+        variants = [v for v in VARIANT_ORDER if cell(c, task, v)]
         out += [
             f"## {task} ({metric})",
             "",
-            "| eval length | ×train | Transformer | Gated recurrence |",
-            "|---|---|---|---|",
+            "| eval length | ×train | " + " | ".join(LABEL[v] for v in variants) + " |",
+            "|---|---|" + "---|" * len(variants),
         ]
         for L in lengths:
             row = [f"| {L} | {L / L0:.1f} |"]
-            for variant in ("transformer", "recurrence"):
+            for variant in variants:
                 if not cell(c, task, variant):
                     row.append("— |")
                     continue
@@ -323,32 +324,37 @@ def table_claim_checks(runs) -> str:
         vals = [v for v in vals if v is not None]
         return mean_sd(vals)
 
+    # Use the task's own training length rather than a literal.
+    mqar_L = train_len(cell(c, "mqar", "transformer")[0]["task"]) if cell(c, "mqar", "transformer") else 64
+    copy_L = train_len(cell(c, "copy", "transformer")[0]["task"]) if cell(c, "copy", "transformer") else 32
+
     # H1a: MQAR within 10pp
-    mt, _, _ = get("mqar", "transformer", 64)
-    mr, _, _ = get("mqar", "recurrence", 64)
+    mt, _, _ = get("mqar", "transformer", mqar_L)
+    mr, _, _ = get("mqar", "recurrence", mqar_L)
     gap = mr - mt
     out.append(
-        f"| H1a | MQAR(l=64) recurrence within 10 pp of Transformer | "
+        f"| H1a | MQAR(l={mqar_L}) recurrence within 10 pp of Transformer | "
         f"gap {gap*100:+.1f} pp (T={mt:.3f}, R={mr:.3f}) | "
         f"{'supported' if gap > -0.10 else 'falsified'} |"
     )
     # H1b: copy gap >= 20pp
-    ct, _, _ = get("copy", "transformer", 32)
-    cr, _, _ = get("copy", "recurrence", 32)
+    ct, _, _ = get("copy", "transformer", copy_L)
+    cr, _, _ = get("copy", "recurrence", copy_L)
     out.append(
-        f"| H1b | copy(l=32) recurrence >= 20 pp below Transformer | "
+        f"| H1b | copy(l={copy_L}) recurrence >= 20 pp below Transformer (accuracy) | "
         f"gap {(cr-ct)*100:+.1f} pp (T={ct:.3f}, R={cr:.3f}) | "
         f"{'supported' if cr - ct <= -0.20 else 'falsified'} |"
     )
     # H1c: monotone decrease and growing gap
-    lens = [32, 64, 128, 256]
+    lens = [copy_L, 2 * copy_L, 4 * copy_L, 8 * copy_L]
     rec = [get("copy", "recurrence", L)[0] for L in lens]
     tra = [get("copy", "transformer", L)[0] for L in lens]
     mono = all(rec[i] >= rec[i + 1] for i in range(len(rec) - 1))
     gap_1x = rec[0] - tra[0]
     gap_8x = rec[-1] - tra[-1]
     out.append(
-        f"| H1c | copy accuracy falls with length; gap grows | "
+        f"| H1c | copy accuracy falls with length; gap grows "
+        f"({'-'.join(str(x) for x in [copy_L, 8 * copy_L])}) | "
         f"rec {['%.3f' % x for x in rec]}; gap 1× {gap_1x*100:+.1f} pp → 8× {gap_8x*100:+.1f} pp | "
         f"{'supported' if mono and gap_8x < gap_1x else 'falsified'} |"
     )

@@ -5,11 +5,18 @@ gated linear recurrence do the same job as attention at the same parameter
 count and token budget?
 
 The answer this repository produces is deliberately narrow: at ~0.8M parameters
-and ~20M training tokens, a gated diagonal recurrence matches a
-parameter-matched Transformer on *associative recall* and comes close on
-character-level language modelling, but it **cannot copy a string** — and the
-gap does not close with more training. Its inference state, however, is
-constant in context: 2 KiB where the Transformer needs megabytes.
+and 20-30M training tokens, a gated diagonal recurrence matches a
+parameter-matched Transformer on *associative recall* (0.960 vs 1.000) and on
+character-level language modelling (2.330 vs 2.338 bits/char), but it copies
+only *approximately* (0.834 of tokens, 0.000 exact match against 1.000) and
+induces far less reliably (0.498 vs 0.999).
+
+The interesting part is where the difference goes away: a *single* attention
+layer at the **top** of an otherwise recurrent stack copies perfectly
+(1.000 exact) with one quarter of the Transformer's KV cache, while the same
+layer at the **bottom** is worse than no attention at all. What a fixed-state
+recurrence lacks is not memory but a content-addressable read where the output
+is formed.
 
 Everything is measured, nothing is asserted: see `REPORT.md` for the paper,
 `docs/SURVEY.md` for the literature review that motivates the single hypothesis,
@@ -57,12 +64,14 @@ tests/               shapes, causality, decode equivalence, task invariants, smo
 
 See `REPORT.md`. The one-line version, with `±` being sample sd over 3 seeds:
 
-| Task | Transformer | Gated recurrence |
-|---|---|---|
-| MQAR (16 keys, 128 tokens) | see `results/tables/main.md` | see `results/tables/main.md` |
-| Copy (64 tokens) | | |
-| Induction (64 tokens) | | |
-| Character LM (bits/char) | | |
+| Task | Transformer | Gated recurrence | 1 attention layer on top |
+|---|---|---|---|
+| MQAR (8 keys, 64 tokens), accuracy | 1.000 | 0.960 | — |
+| Copy (64 tokens), accuracy | 1.000 | 0.834 | **1.000** |
+| Copy (64 tokens), exact match | 1.000 | 0.000 | **1.000** |
+| Induction (period 64), accuracy | 0.999 | 0.498 | — |
+| CharLM, bits/char | 2.338 | 2.330 | — |
+| Inference state at 2048 tokens | 8 MiB | 2 KiB | 2 MiB |
 
 The numbers are not written here by hand on purpose: `results/tables/main.md` is
 generated from `results/raw/*.json` by `helix/analysis.py`, so it cannot drift.
