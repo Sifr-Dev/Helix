@@ -85,7 +85,9 @@ def launch(spec: dict, threads: int, device: str) -> tuple[str, float, int]:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--profile", default="main", choices=["pilot", "main"])
+    ap.add_argument(
+        "--profile", default="main", choices=["smoke", "pilot", "main", "copy_len"]
+    )
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--threads", type=int, default=3)
     ap.add_argument("--device", default="auto", choices=["auto", "cpu", "cuda"])
