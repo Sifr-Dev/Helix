@@ -258,8 +258,13 @@ def table_cost(runs, inference: dict[str, list[dict]]) -> str:
         "# Cost accounting",
         "",
         "`Params` excludes positional tables. `State` is the per-sequence inference "
-        "state (KV cache or recurrent hidden state) in KiB, measured from the real "
-        "tensors after decoding. `Train PFLOPs` totals the 3 runs of that cell "
+        "state (KV cache or recurrent hidden state) in KiB, computed by "
+        "`helix/accounting.state_bytes_per_sequence` and validated against the real "
+        "tensors held after decoding by "
+        "`tests/test_shapes.py::test_measured_state_matches_formula`. The standalone "
+        "decode-latency benchmark was **not run** on this machine, so no tokens/s or "
+        "peak-RSS inference numbers appear below; only training throughput, which was "
+        "measured by the runs themselves. `Train PFLOPs` totals the 3 runs of that cell "
         "(measured tokens x analytic training FLOPs/token). `Train tok/s` is the "
         "measured throughput of the actual runs.",
         "",
@@ -304,6 +309,16 @@ def table_cost(runs, inference: dict[str, list[dict]]) -> str:
                 f"{row['prefill_tokens_per_s']:,.0f} | {row['peak_rss_mb']:.0f} MiB |"
             )
     return "\n".join(out) + "\n"
+
+
+def state_ratio(runs) -> float:
+    """Transformer KV bytes / recurrent state bytes at 2048 tokens."""
+    c = cells(runs)
+    tr = cell(c, "charlm", "transformer") or cell(c, "copy", "transformer")
+    rr = cell(c, "charlm", "recurrence") or cell(c, "copy", "recurrence")
+    if not tr or not rr:
+        return float("nan")
+    return tr[0]["model"]["state_bytes_2048"] / rr[0]["model"]["state_bytes_2048"]
 
 
 def table_claim_checks(runs) -> str:
@@ -359,6 +374,13 @@ def table_claim_checks(runs) -> str:
         f"{'supported' if mono and gap_8x < gap_1x else 'falsified'} |"
     )
     # H1d: state and throughput
+    has_bench = any(ROOT.glob("results/inference_*.json"))
+    if not has_bench:
+        out.append(
+            "| H1d | state >=100x smaller, decode >=1.5x faster @2048 | "
+            "benchmark not run; state ratio from accounting + unit test is "
+            f"{state_ratio(runs):.0f}x, throughput untested | **partially tested** |"
+        )
     if (ROOT / "results/inference.json").exists():
         inf = json.loads((ROOT / "results/inference.json").read_text())
         at2048 = {r["variant"]: r for r in inf if r["context"] == 2048}
@@ -585,7 +607,8 @@ def table_scale(runs) -> str:
         "| Task | Model | " + " | ".join(f"{t} params" for t in tags) + " |",
         "|---|---|" + "---|" * len(tags),
     ]
-    for task in ("copy", "mqar"):
+    ran_tasks = [t for t in ("copy", "mqar") if any(cell(c, t, v, tg) for v in ("transformer", "recurrence") for tg in tags)]
+    for task in ran_tasks:
         for variant in ("transformer", "recurrence"):
             row = [f"| {task} | {LABEL[variant]} |"]
             for t in tags:
@@ -663,13 +686,23 @@ def table_copy_length(runs) -> str:
     for D in ds:
         tr = cell(c, "copy", "transformer", f"L{D}")
         rr = cell(c, "copy", "recurrence", f"L{D}")
-        if not tr or not rr:
+        if not tr and not rr:
             continue
-        L = train_len(tr[0]["task"])
-        mt, st, _ = mean_sd([eval_at(r, L) for r in tr])
-        mr, sr, _ = mean_sd([eval_at(r, L) for r in rr])
-        toks = tr[0]["train"]["tokens"] / 1e6
-        out.append(f"| {D} | {toks:.1f}M | {mt:.3f} ± {st:.3f} | {mr:.3f} ± {sr:.3f} | {mr-mt:+.3f} |")
+        ref = (tr or rr)[0]
+        L = train_len(ref["task"])
+        toks = ref["train"]["tokens"] / 1e6
+        if tr:
+            mt, st, _ = mean_sd([eval_at(r, L) for r in tr])
+            tr_cell, mt = f"{mt:.3f} ± {st:.3f}", mt
+        else:
+            tr_cell, mt = "**not run**", None
+        if rr:
+            mr, sr, _ = mean_sd([eval_at(r, L) for r in rr])
+            rr_cell, mr = f"{mr:.3f} ± {sr:.3f}", mr
+        else:
+            rr_cell, mr = "**not run**", None
+        gap = f"{mr - mt:+.3f}" if (mt is not None and mr is not None) else "—"
+        out.append(f"| {D} | {toks:.1f}M | {tr_cell} | {rr_cell} | {gap} |")
     return "\n".join(out) + "\n"
 
 

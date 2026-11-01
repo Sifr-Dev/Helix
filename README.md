@@ -27,7 +27,7 @@ the grid ran.
 
 ```bash
 make install          # uv venv + torch (CPU wheels are enough to run everything)
-make test             # 35 tests: shapes, causality, decode equivalence, tasks
+make test             # 48 tests: shapes, causality, decode equivalence, tasks, analysis
 make smoke            # 8 tiny runs end to end, writes tables and figures
 make reproduce        # the full grid (~1-2 h on one GPU), then the paper tables
 ```
@@ -68,13 +68,23 @@ See `REPORT.md`. The one-line version, with `±` being sample sd over 3 seeds:
 |---|---|---|---|
 | MQAR (8 keys, 64 tokens), accuracy | 1.000 | 0.960 | — |
 | Copy (64 tokens), accuracy | 1.000 | 0.834 | **1.000** |
-| Copy (64 tokens), exact match | 1.000 | 0.000 | **1.000** |
+| Copy (64 tokens), exact match | 0.998 | 0.000 | **1.000** |
 | Induction (period 64), accuracy | 0.999 | 0.498 | — |
 | CharLM, bits/char | 2.338 | 2.330 | — |
 | Inference state at 2048 tokens | 8 MiB | 2 KiB | 2 MiB |
 
-The numbers are not written here by hand on purpose: `results/tables/main.md` is
-generated from `results/raw/*.json` by `helix/analysis.py`, so it cannot drift.
+The table above mirrors `results/tables/main.md`, which is generated from
+`results/raw/*.json` by `helix/analysis.py`. `make verify` fails if the committed
+`REPORT.md` has drifted from the raw runs.
+
+## Status
+
+Produced in one session and stopped early by a resource instruction. Everything
+in the tables above is three seeds per cell. Missing and clearly marked in
+`REPORT.md` §10: three Transformer runs in the copy-length sweep at 128 tokens
+(CUDA OOM, not re-run) and the standalone inference benchmark, so the decode
+throughput half of the cost claim is untested while the state-size half is
+covered by accounting plus a unit test.
 
 ## What this is not
 

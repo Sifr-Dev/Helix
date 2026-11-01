@@ -1,0 +1,1 @@
+[induction__transformer__s1] accuracy: {'32': 0.2708, '64': 0.9996, '128': 0.1211}  wall=194.9s 102,478 tok/s

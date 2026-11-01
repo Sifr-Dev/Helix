@@ -1,0 +1,54 @@
+{
+ "run_id": "copy__transformer__s0__pilot",
+ "task": {
+  "name": "copy",
+  "kwargs": {
+   "data_len": 32
+  }
+ },
+ "model": {
+  "vocab_size": 18,
+  "d_model": 128,
+  "n_layers": 4,
+  "n_heads": 4,
+  "d_ff": 512,
+  "mixer": "attention",
+  "attn_every": 4,
+  "state_dim": null,
+  "rglru_c": 1.0,
+  "chunk_size": 8,
+  "recur_update": "convex",
+  "pos_emb": "alibi",
+  "max_pos": 8192,
+  "tie_embeddings": true,
+  "dropout": 0.0
+ },
+ "train": {
+  "steps": 1500,
+  "batch_size": 32,
+  "seq_len": 128,
+  "lr": 0.001,
+  "min_lr_frac": 0.05,
+  "warmup_frac": 0.05,
+  "weight_decay": 0.01,
+  "grad_clip": 1.0,
+  "beta1": 0.9,
+  "beta2": 0.95,
+  "seed": 0,
+  "log_every": 25,
+  "eval_every": 250,
+  "eval_batches": 8,
+  "eval_batch_size": 64,
+  "threads": 2
+ },
+ "match": {
+  "matched_on": "n/a",
+  "params": 792448
+ },
+ "tags": {
+  "task_key": "copy",
+  "variant": "transformer",
+  "seed": 0,
+  "tag": "pilot"
+ }
+}

@@ -1,0 +1,1 @@
+[copy__recurrence_flopmatch__s0] token_accuracy: {'64': 0.7448, '128': 0.0955, '256': 0.0677, '512': 0.0633}  wall=313.7s 63,643 tok/s

@@ -1,0 +1,65 @@
+{
+ "run_id": "mqar__recurrence__s0__pilot__n1200",
+ "task": {
+  "name": "mqar",
+  "kwargs": {
+   "n_keys": 16,
+   "n_vals": 16,
+   "seq_len": 128
+  }
+ },
+ "model": {
+  "vocab_size": 32,
+  "d_model": 128,
+  "n_layers": 4,
+  "n_heads": 4,
+  "d_ff": 448,
+  "mixer": "recurrence",
+  "attn_every": 4,
+  "state_dim": null,
+  "rglru_c": 1.0,
+  "chunk_size": 32,
+  "recur_update": "convex",
+  "pos_emb": "alibi",
+  "max_pos": 4096,
+  "tie_embeddings": true,
+  "dropout": 0.0
+ },
+ "train": {
+  "steps": 1200,
+  "batch_size": 32,
+  "seq_len": 128,
+  "lr": 0.001,
+  "min_lr_frac": 0.05,
+  "warmup_frac": 0.05,
+  "weight_decay": 0.01,
+  "grad_clip": 1.0,
+  "beta1": 0.9,
+  "beta2": 0.95,
+  "seed": 0,
+  "log_every": 25,
+  "eval_every": 500,
+  "eval_batches": 8,
+  "eval_batch_size": 64,
+  "threads": 2,
+  "device": "auto"
+ },
+ "match": {
+  "matched_on": "params",
+  "reference_params": 794240,
+  "params": 795520,
+  "params_ratio": 1.0016116035455278,
+  "d_ff": 448,
+  "reference_flops": 1843200,
+  "flops": 1581056,
+  "flops_ratio": 0.8577777777777778
+ },
+ "tags": {
+  "task_key": "mqar",
+  "variant": "recurrence",
+  "seed": 0,
+  "tag": "pilotn1200",
+  "d_model": 128,
+  "n_layers": 4
+ }
+}

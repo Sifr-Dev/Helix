@@ -1,0 +1,1 @@
+[copy__recurrence_rglru__s0] token_accuracy: {'64': 0.062, '128': 0.0627, '256': 0.0636, '512': 0.0622}  wall=284.2s 70,272 tok/s

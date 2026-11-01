@@ -1,0 +1,1 @@
+[copy__recurrence__s0__L4] token_accuracy: {'4': 1.0, '8': 0.5354, '16': 0.1597, '32': 0.0897}  wall=131.9s 11,646 tok/s

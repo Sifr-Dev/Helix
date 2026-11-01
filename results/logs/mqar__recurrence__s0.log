@@ -1,0 +1,1 @@
+[mqar__recurrence__s0] accuracy: {'64': 0.9587, '128': 0.9385, '192': 0.9297}  wall=520.1s 38,197 tok/s
