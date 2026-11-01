@@ -1,0 +1,1 @@
+[mqar_hard__transformer__s1] accuracy: {'128': 0.218, '256': 0.1954, '384': 0.1949}  wall=145.3s 135,347 tok/s

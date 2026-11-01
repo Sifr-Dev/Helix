@@ -1,0 +1,1 @@
+[copy__transformer__s2] token_accuracy: {'64': 0.9999, '128': 1.0, '256': 0.9999, '512': 0.9975}  wall=214.9s 92,930 tok/s

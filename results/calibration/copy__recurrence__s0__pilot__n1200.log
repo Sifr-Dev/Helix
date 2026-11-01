@@ -1,0 +1,1 @@
+[copy__recurrence__s0__pilot__n1200] token_accuracy: {'64': 0.0658, '128': 0.148, '256': 0.0761, '512': 0.0623}  wall=80.5s 61,976 tok/s

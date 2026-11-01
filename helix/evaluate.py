@@ -28,13 +28,16 @@ def evaluate(
     out: dict[str, dict[str, float]] = {}
     n_heads = getattr(getattr(model, "cfg", None), "n_heads", 1)
     for L in lengths:
+        # Attention materialises a (batch, heads, T, T) score tensor, where T is
+        # the *token* length, which for content-parameterised tasks (copy,
+        # induction) is 2*L+2 rather than L. Probe the token length first, then
+        # pick a batch size that keeps the score tensor under a fixed float
+        # budget. The budget is chosen so that every configuration that already
+        # ran keeps its full evaluation batch, i.e. those numbers are unchanged.
+        probe = task.batch_eval(torch.Generator().manual_seed(0), 1, L)
+        T = probe.input_ids.shape[1]
         gen = torch.Generator().manual_seed(seed + 7919 * L)
-        # Attention materialises a (batch, heads, T, T) score tensor. Keep that
-        # under a fixed float budget so that evaluating an 8x-length sequence
-        # does not depend on how much VRAM happens to be free. The budget is
-        # chosen so that every configuration in the main grid keeps its full
-        # evaluation batch, i.e. existing numbers are unaffected.
-        bs = max(4, min(batch_size, int(3e8 // max(1, n_heads * L * L))))
+        bs = max(2, min(batch_size, int(3e8 // max(1, n_heads * T * T))))
         num: dict[str, float] = {}
         den: dict[str, float] = {}
         for _ in range(n_batches):

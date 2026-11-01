@@ -1,0 +1,1 @@
+[mqar__transformer__s0__pilot__n1200] accuracy: {'128': 0.2096, '256': 0.1893, '384': 0.1896}  wall=43.9s 111,951 tok/s

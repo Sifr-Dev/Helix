@@ -34,8 +34,9 @@ KV cache. What the recurrence lacks is a content-addressable read where the
 output is formed, not memory as such.
 
 We report which pre-registered predictions held (two of four), one that we
-falsified, one ablation we could not interpret because the model never left the
-uniform-prediction loss, and what a submission would still need.
+falsified, one that was not run, one ablation we could not interpret because the
+model never left the uniform-prediction loss, and what a submission would still
+need. §10 lists exactly which cells of the grid are missing and why.
 
 ## 1. Introduction
 
@@ -236,6 +237,20 @@ expect.
 
 ![copy length](results/figures/fig8_copy_length.png)
 
+The sweep answers the question "where does it break" directly. Sweeping the
+number of symbols to copy, at a fixed 4800 optimiser steps per point, the
+recurrence scores **1.000 at delay 4, 0.998 at 16, 0.837 at 64 and 0.103 at
+128**, while the Transformer is 1.000 at every delay it was run at. The
+degradation is not gradual: the model is essentially perfect up to a delay of 16
+and has lost 90% of its accuracy by 128. That is the shape a filterbank predicts
+— a bank of exponential decays can be tuned to one delay, and the tuning fails
+once the delay moves far from it.
+
+One point is missing: the Transformer at a copy length of 128 ran out of GPU
+memory during its 8x-length evaluation (a 2050-token sequence with a full
+attention matrix) and was **not re-run**, because the session had to stop. It is
+marked `not run` rather than filled in, and no conclusion here depends on it.
+
 #### The same model at three sizes
 
 <!-- include: tables/scale.md -->
@@ -341,21 +356,31 @@ for both architectures.
 Decode throughput is a different matter, and we report it as measured including
 the parts that do not flatter the recurrence:
 
-* On **CPU**, both models are equally unfused and the recurrence's advantage is
-  real but much smaller than the state ratio, because per-token cost at these
-  sizes is dominated by Python and kernel-launch overhead rather than
-  arithmetic.
-* On **GPU**, the recurrence is *slower* in this implementation, because its scan
-  is a sequential loop over chunks while attention is a handful of large
-  matmuls. A fused selective-scan kernel is the entire reason Mamba-class models
-  are fast, and this artifact does not have one. The GPU decode numbers are a
-  property of this code, not of the architecture.
+**Decode throughput was not measured.** `helix/bench_inference.py` exists and
+runs (it is exercised by the code path that writes the tables), but the benchmark
+was not executed on this machine before the session ended, so the report contains
+no tokens/second or peak-RSS numbers of its own. What *is* measured about
+inference cost is the state size: `test_measured_state_matches_formula` builds
+each architecture, decodes 16 tokens and asserts that the bytes actually held
+equal `state_bytes_per_sequence` to the byte. The throughput half of H1d is
+therefore untested, and we do not quote a number for it.
+
+Two biases would matter if it were measured, and they point in opposite
+directions: on CPU both models are equally unfused and the recurrence's
+advantage should be real but much smaller than the state ratio, because
+per-token cost at these sizes is dominated by Python and kernel-launch overhead;
+on GPU the recurrence would be *slower* here, because its scan is a sequential
+loop over chunks while attention is a handful of large matmuls. A fused
+selective-scan kernel is the entire reason Mamba-class models are fast, and this
+artifact does not have one.
 
 ### 4.5 Pre-registered predictions
 
 <!-- include: tables/claim_checks.md -->
 
-H1a and H1c held; H1b did not, and it is left as stated. The pre-registered
+H1a and H1c held; H1b did not, and it is left as stated; H1d was only
+partially tested, because the standalone decode benchmark was not run on this
+machine (see §10). The pre-registered
 threshold for H1b was a 20-point gap in *token accuracy*; the measured gap is
 16.6 points, so the prediction is falsified. The stricter metric we had also
 recorded — exact match — shows a difference of 0.998, which is categorical
@@ -507,7 +532,10 @@ spend it at the top.
    induction at the main scale. The direction of the *remaining* gap at 0.8M is
    therefore unknown; at 3.2M it has largely closed in distribution, which is
    part of why we do not claim a ceiling.
-7. **Single corpus, character tokenisation.** CharLM uses characters, so
+7. **The decode benchmark was not run.** H1d's throughput claim is untested, and
+   the state-size claim rests on accounting validated by a unit test rather than
+   on an end-to-end measurement at scale (§10).
+8. **Single corpus, character tokenisation.** CharLM uses characters, so
    vocabulary is 65 and sequences are short in token terms. Word-level and BPE
    results can differ because they change both the effective sequence length and
    the entropy per token.
@@ -590,6 +618,41 @@ The gap between this and a paper is not the prose:
 6. **Replication of the two results most likely to be artefacts of this setup**:
    the CharLM tie (one corpus, character tokenisation) and the top-placed hybrid
    (one task family, one size).
+
+## 10. What is complete and what is missing
+
+This artifact was produced in one session and stopped early by an explicit
+resource instruction. It is more useful to state the boundaries than to smooth
+them over.
+
+**Complete** (all three seeds, all evaluation lengths unless noted):
+
+* The main grid: MQAR, MQAR-hard, copy, induction and CharLM for the Transformer
+  and the gated recurrence (30 runs).
+* Ablations: hybrid at layer 0, hybrid at the last layer, absolute positions,
+  FLOP-matched recurrence, state width 32, norm-preserving update, on copy and
+  MQAR (33 runs).
+* The scale sweep: 0.17M / 0.79M / 3.16M parameters on copying (18 runs).
+* The copy-length sweep at 4, 16 and 64 tokens for both architectures (18 runs).
+
+**Missing, and marked as such everywhere it would have appeared:**
+
+* **Three Transformer runs in the copy-length sweep at 128 tokens** (seeds 0-2):
+  CUDA OOM during the 8x-length evaluation. The recurrence half of that row
+  *did* complete.
+* **The inference benchmark** (state size, decode tokens/s, peak RSS at five
+  context lengths for three architectures): `helix/bench_inference.py` was never
+  executed. Hence H1d is partially tested.
+* **The 16-key MQAR scale points**: cut from the sweep when it was reduced to the
+  copying task, because MQAR was at ceiling at every size and could not
+  discriminate.
+* **A second corpus and a BPE tokeniser** for CharLM, and any architecture
+  variant other than the one recurrence and the two hybrids. These are the
+  follow-ups listed in §9.
+
+Regenerating everything that exists is `make reproduce`; the report itself is
+regenerated by `make analyse`, and `make verify` fails if `REPORT.md` has drifted
+from `results/raw/`.
 
 ## Appendix A. Reproducing
 

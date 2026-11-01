@@ -1,0 +1,1 @@
+[induction__recurrence__s2] accuracy: {'32': 0.1116, '64': 0.081, '128': 0.3765}  wall=392.2s 50,914 tok/s
