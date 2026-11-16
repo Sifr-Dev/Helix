@@ -630,10 +630,14 @@ them over.
 * The main grid: MQAR, MQAR-hard, copy, induction and CharLM for the Transformer
   and the gated recurrence (30 runs).
 * Ablations: hybrid at layer 0, hybrid at the last layer, absolute positions,
-  FLOP-matched recurrence, state width 32, norm-preserving update, on copy and
-  MQAR (33 runs).
-* The scale sweep: 0.17M / 0.79M / 3.16M parameters on copying (18 runs).
-* The copy-length sweep at 4, 16 and 64 tokens for both architectures (18 runs).
+  FLOP-matched recurrence, state width 32 and norm-preserving update, on copy
+  and MQAR (27 runs).
+* The scale sweep: 0.17M and 3.16M parameters on copying, against the 0.79M main
+  grid point (12 runs).
+* The copy-length sweep at 4, 16 and 64 tokens for both architectures, plus the
+  recurrence at 128 tokens (21 runs).
+
+That is 90 runs and 1710.8M training tokens in total.
 
 **Missing, and marked as such everywhere it would have appeared:**
 
