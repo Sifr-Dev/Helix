@@ -345,7 +345,9 @@ independent confirmation of a general recall deficit.
 
 <!-- include: tables/cost.md -->
 
-![inference cost](results/figures/fig4_inference_cost.png)
+*(No inference-cost figure: the benchmark that would have produced it was not
+run. The script exists — `helix/bench_inference.py` — and writes
+`results/inference_<device>.json`, which the analysis turns into that figure.)*
 
 The state-size difference is the one claim here that is not statistical. After
 2048 tokens the Transformer holds a KV cache whose size is fixed by the
