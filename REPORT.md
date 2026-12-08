@@ -416,7 +416,9 @@ independent confirmation of a general recall deficit.
 | Transformer (ALiBi) (charlm) | 798,464 | 2,113,792 | 5,783,808 | 0.19 | 1024.0 KiB | 8192.0 KiB | 82,241 | cuda |
 | Gated recurrence (charlm) | 799,744 | 1,589,504 | 1,589,504 | 0.14 | 2.0 KiB | 2.0 KiB | 71,223 | cuda |
 
-![inference cost](results/figures/fig4_inference_cost.png)
+*(No inference-cost figure: the benchmark that would have produced it was not
+run. The script exists — `helix/bench_inference.py` — and writes
+`results/inference_<device>.json`, which the analysis turns into that figure.)*
 
 The state-size difference is the one claim here that is not statistical. After
 2048 tokens the Transformer holds a KV cache whose size is fixed by the
