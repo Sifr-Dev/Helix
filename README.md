@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/brand/product.svg" alt="Helix" width="64" height="64"></p>
+
 # Helix
 
 A small, self-contained study of **non-transformer sequence mixers**: does a
@@ -92,3 +94,5 @@ Not a claim that non-transformers are better or worse in general, not a scaling
 study, not a benchmark on natural-language tasks beyond a 1 MB corpus, and not
 a kernel-optimised implementation. `REPORT.md` §Limitations is specific about
 what the numbers can and cannot support.
+
+<p align="center"><picture><source media="(prefers-color-scheme: light)" srcset="assets/brand/lockup-horizontal-light.svg"><img src="assets/brand/lockup-horizontal-dark.svg" alt="Sifr" width="240"></picture><br><sub>Part of <a href="https://sifr.is-a.dev">Sifr / صفر</a> · <a href="assets/brand/README.md">Brand assets</a></sub></p>
