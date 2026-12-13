@@ -45,4 +45,3 @@ All rows have the same parameter count as their Transformer baseline within 0.2%
 |---|---|---|---|---|
 | Transformer (ALiBi) | 798,464 | 2,113,792 | 2.338 ± 0.010 (n=3) | — |
 | Gated recurrence | 799,744 | 1,589,504 | 2.330 ± 0.017 (n=3) | -0.008 |
-

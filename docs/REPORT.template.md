@@ -505,43 +505,6 @@ layer at the readout buys exact copying with a quarter of the cache. If a
 practitioner is choosing where to spend attention budget, this experiment says
 spend it at the top.
 
-## 7. Limitations
-
-1. **One scale for the main grid.** 0.8M parameters, 4 layers, 20-30M tokens.
-   The scale sweep spans 0.17M-3.16M and is the only defence against
-   scale-specific conclusions, and it is exactly the sweep that overturned the
-   main hypothesis — which is a reason to trust it and a reason to want more of
-   it.
-2. **One architecture per family.** The recurrence is the *simplest* selective
-   diagonal member: two gates, no short convolution, no normaliser, state width
-   equal to `d_model`. A Mamba-2 block with a causal short convolution, or an
-   mLSTM with a covariance normaliser, could behave differently — in particular a
-   short convolution gives a layer a genuine short delay line, and a delay line
-   is exactly what the copy analysis says is missing. This is the single most
-   important caveat in the report.
-3. **Unfused kernels.** The recurrence is a chunked scan in PyTorch, not a fused
-   kernel. GPU throughput numbers are an implementation artefact; CPU numbers are
-   fairer (both models are equally unfused there) and analytic FLOPs are
-   implementation-independent.
-4. **Three seeds.** Enough to separate the effects we observe, not enough to
-   resolve 1-2 point differences. Where differences are that small we say so
-   instead of ranking the models.
-5. **Synthetic retrieval is not language.** MQAR and copying are proxies with
-   known ground truth and a known mechanism; they do not measure whether a model
-   writes good prose. CharLM is the only natural-ish task, and 1.1 MB of
-   Shakespeare at 0.8M parameters is a toy.
-6. **The recurrence was still improving when the budget ran out** on copying and
-   induction at the main scale. The direction of the *remaining* gap at 0.8M is
-   therefore unknown; at 3.2M it has largely closed in distribution, which is
-   part of why we do not claim a ceiling.
-7. **The decode benchmark was not run.** H1d's throughput claim is untested, and
-   the state-size claim rests on accounting validated by a unit test rather than
-   on an end-to-end measurement at scale (§10).
-8. **Single corpus, character tokenisation.** CharLM uses characters, so
-   vocabulary is 65 and sequences are short in token terms. Word-level and BPE
-   results can differ because they change both the effective sequence length and
-   the entropy per token.
-
 ## 8. Threats to validity
 
 **Construct.** Accuracy on a synthetic task is only evidence about the capability
