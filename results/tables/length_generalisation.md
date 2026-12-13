@@ -26,4 +26,3 @@ Evaluated at multiples of the training length. The `×` column is the ratio of t
 | 32 | 0.5 | 0.264 ± 0.100 (n=3) | 0.078 ± 0.016 (n=3) |
 | 64 | 1.0 | 0.999 ± 0.000 (n=3) | 0.498 ± 0.068 (n=3) |
 | 128 | 2.0 | 0.119 ± 0.037 (n=3) | 0.021 ± 0.008 (n=3) |
-
