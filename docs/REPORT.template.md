@@ -210,7 +210,7 @@ identical sequences.
 
 <!-- include: tables/main.md -->
 
-![main](results/figures/fig2_main.png)
+![main](../results/figures/fig2_main.png)
 
 Four things are visible in this table, and only one of them is what people
 expect.
@@ -235,7 +235,7 @@ expect.
 
 <!-- include: tables/copy_length.md -->
 
-![copy length](results/figures/fig8_copy_length.png)
+![copy length](../results/figures/fig8_copy_length.png)
 
 The sweep answers the question "where does it break" directly. Sweeping the
 number of symbols to copy, at a fixed 4800 optimiser steps per point, the
@@ -255,7 +255,7 @@ marked `not run` rather than filled in, and no conclusion here depends on it.
 
 <!-- include: tables/scale.md -->
 
-![scale](results/figures/fig6_scale.png)
+![scale](../results/figures/fig6_scale.png)
 
 The scale sweep started as an afterthought and ended up carrying the paper's main
 correction to its own thesis. Copying a 64-token string, token accuracy and
@@ -291,7 +291,7 @@ does not shrink over the range we measured.
 
 <!-- include: tables/length_generalisation.md -->
 
-![length generalisation](results/figures/fig3_length_generalisation.png)
+![length generalisation](../results/figures/fig3_length_generalisation.png)
 
 Three patterns in the copy panel are worth naming.
 
@@ -397,7 +397,7 @@ All exploratory. None of these enters the abstract.
 
 <!-- include: tables/ablations.md -->
 
-![ablations](results/figures/fig5_ablations.png)
+![ablations](../results/figures/fig5_ablations.png)
 
 ### 5.1 Where the attention layer goes (E1)
 

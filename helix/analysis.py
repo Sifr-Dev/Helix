@@ -820,7 +820,7 @@ def render_report(write: bool = True) -> str:
             else:
                 out_lines.append(f"*({rel} not generated yet)*")
         else:
-            out_lines.append(line)
+            out_lines.append(line.replace("](../results/", "](results/"))
     text = "\n".join(out_lines) + "\n"
     if write:
         (ROOT / "REPORT.md").write_text(text)
