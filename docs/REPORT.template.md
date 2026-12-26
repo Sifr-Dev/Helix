@@ -24,7 +24,7 @@ induction (0.498 vs 0.999).
 
 Two follow-ups reshape the headline. **Capacity**: scaling the recurrence to
 3.2M parameters raises in-distribution copy accuracy to 0.992 (exact match
-0.61), so "this architecture cannot copy" is false at the scale we can test —
+0.61), so "this architecture cannot copy" is false at the scale we can test -
 but its accuracy at twice the training delay stays at 0.148, while the
 Transformer's stays at 1.000. The architectural difference is *length-general
 recall*, not recall. **Placement**: moving a single attention layer from the
@@ -126,7 +126,7 @@ and the default update is the convex form rather than the norm-preserving one
 **Training-time scan.** The recurrence is evaluated with a chunked parallel
 scan: chunks of `C = 32` steps are evaluated independently and vectorised over
 all chunks at once, then chunk-boundary states are propagated with a loop of
-`T/C` steps. This is exactly equivalent to the naive loop —
+`T/C` steps. This is exactly equivalent to the naive loop -
 `tests/test_shapes.py::test_scan_chunked_matches_loop` asserts it, and
 `test_incremental_decoding_matches_full_forward` asserts that prefill + per-token
 decoding equals one full forward pass, for all three mixers.
@@ -168,7 +168,7 @@ length (symbols to copy, period), not by token length. `Task.length_units`
 records this and `test_length_units_are_consistent` asserts that every
 evaluation length builds a sequence of the expected size. This is a regression
 test for a real bug: the first version of the evaluation treated the content
-length as a token length, silently scoring sequences with `(L-2)/2` symbols —
+length as a token length, silently scoring sequences with `(L-2)/2` symbols -
 see §9 and `results/calibration/stale_eval_length_bug/`.
 
 ### 3.3 Cost accounting
@@ -176,16 +176,16 @@ see §9 and `results/calibration/stale_eval_length_bug/`.
 Three quantities are reported for each architecture, and all three are measured
 rather than asserted where possible:
 
-* **Training compute** — analytic forward FLOPs per token
+* **Training compute** - analytic forward FLOPs per token
   (`helix/accounting.py`), times 3 for the backward pass, times the number of
   tokens; plus the measured wall-clock and tokens/s of the actual runs.
-* **Inference state** — bytes that must be kept alive to continue generation.
+* **Inference state** - bytes that must be kept alive to continue generation.
   Attention: `2 * n_layers * T * d_model` floats (a real KV cache, implemented
   and measured). Recurrence: `n_layers * d_state` floats. The analytic formula
   is cross-checked against the size of the tensors actually held after decoding
   (`test_measured_state_matches_formula`), and the benchmark re-checks it at
   five context lengths for three architectures.
-* **Decode throughput and memory** — measured by `helix/bench_inference.py`,
+* **Decode throughput and memory** - measured by `helix/bench_inference.py`,
   which runs each (architecture, context) pair in a fresh process, prefills in
   256-token chunks and then decodes 32 tokens one at a time, reporting median
   per-token latency and peak RSS.
@@ -243,7 +243,7 @@ recurrence scores **1.000 at delay 4, 0.998 at 16, 0.837 at 64 and 0.103 at
 128**, while the Transformer is 1.000 at every delay it was run at. The
 degradation is not gradual: the model is essentially perfect up to a delay of 16
 and has lost 90% of its accuracy by 128. That is the shape a filterbank predicts
-— a bank of exponential decays can be tuned to one delay, and the tuning fails
+- a bank of exponential decays can be tuned to one delay, and the tuning fails
 once the delay moves far from it.
 
 One point is missing: the Transformer at a copy length of 128 ran out of GPU
@@ -320,7 +320,7 @@ points behind at the training length and *narrows* the gap as the sequence grows
 (0.960 / 0.944 / 0.937 versus 1.000 throughout). Eight key-value pairs fit
 comfortably in a 128-dimensional state, and the model has no difficulty using
 it. Shrinking the state to 32 dimensions drops it to 0.356 (§5.2), so the
-capability really is state-bound — it is simply not state-bound at 128.
+capability really is state-bound - it is simply not state-bound at 128.
 
 The 16-key, 128-token variant does not discriminate either, for the opposite
 reason: neither architecture solves it (0.241 and 0.215, chance 0.0625), and the
@@ -346,7 +346,7 @@ independent confirmation of a general recall deficit.
 <!-- include: tables/cost.md -->
 
 *(No inference-cost figure: the benchmark that would have produced it was not
-run. The script exists — `helix/bench_inference.py` — and writes
+run. The script exists - `helix/bench_inference.py` - and writes
 `results/inference_<device>.json`, which the analysis turns into that figure.)*
 
 The state-size difference is the one claim here that is not statistical. After
@@ -385,7 +385,7 @@ partially tested, because the standalone decode benchmark was not run on this
 machine (see §10). The pre-registered
 threshold for H1b was a 20-point gap in *token accuracy*; the measured gap is
 16.6 points, so the prediction is falsified. The stricter metric we had also
-recorded — exact match — shows a difference of 0.998, which is categorical
+recorded - exact match - shows a difference of 0.998, which is categorical
 rather than marginal. That is a fair illustration of why fixing the metric before
 seeing the data is worth doing even when it costs you a headline: the
 pre-registered version of the claim was too strong, and §4.1 shows it was also
@@ -405,12 +405,12 @@ We ran two hybrids, identical except for which of the four layers is the
 attention layer, and the comparison is the most informative single result in this
 report.
 
-**Attention at the bottom (layer 0)** — the Griffin / RecurrentGemma pattern —
+**Attention at the bottom (layer 0)** - the Griffin / RecurrentGemma pattern -
 does not help copying at all. It is slightly *worse* than the pure recurrence
 (0.785 vs 0.834 token accuracy) and its exact-match rate is 0.000. The same
 pattern holds for associative recall: 0.859 against the pure recurrence's 0.960.
 
-**Attention at the top (layer 3)** — adjacent to the readout — copies
+**Attention at the top (layer 3)** - adjacent to the readout - copies
 *perfectly*: 1.000 token accuracy and 1.000 exact match across all three seeds,
 with zero variance, and it also reaches 1.000 on MQAR. Three of its four layers
 are still recurrent, so its KV cache is one quarter of the Transformer's.
@@ -420,7 +420,7 @@ recall gap" is not true of *any* placement: placement decides everything, and a
 bottom-placed layer can be worse than none. Second, the mechanism is not
 mysterious once you ask where the information has to survive. In the
 bottom-attention hybrid the three recurrent layers above the attention layer must
-carry each token's identity forward in a fixed-size state — exactly the
+carry each token's identity forward in a fixed-size state - exactly the
 bottleneck we are trying to remove. In the top-attention hybrid the recurrent
 layers only have to preserve *per-position* token identity, a short-range job,
 and the single attention layer performs the long-range content-addressed read
@@ -438,12 +438,12 @@ matched (the MLP grows to compensate), drops copy accuracy from 0.834 to 0.181
 and MQAR from 0.960 to 0.356. The pre-registered prediction was that copying
 would be hurt *more* than recall because it must hold more distinct items at
 once; the observed drops are 0.65 and 0.60, i.e. the same within noise. The
-weaker claim — that both retrieval tasks are state-bound — is strongly supported.
+weaker claim - that both retrieval tasks are state-bound - is strongly supported.
 
 ### 5.3 Update rule (E3)
 
-The norm-preserving variant of the RG-LRU update —
-`h_t = a_t h_{t-1} + sqrt(1-a_t^2)(i_t u_t)` with `a_t = sqrt(1-r_t^2)` — did not
+The norm-preserving variant of the RG-LRU update -
+`h_t = a_t h_{t-1} + sqrt(1-a_t^2)(i_t u_t)` with `a_t = sqrt(1-r_t^2)` - did not
 learn the copying task at all. In all three seeds its training loss sat at the
 uniform-prediction value (`ln 16 = 2.773`) from the first ten steps to the end of
 the budget, and evaluation accuracy is chance.
@@ -466,7 +466,7 @@ diagnoses are completely different.
 
 At equal parameters the recurrent model uses 7-14% fewer FLOPs per token than
 attention, because attention's quadratic term is small at these lengths. That is
-a confound in the *recurrence's* favour, so it cannot explain a recurrence loss —
+a confound in the *recurrence's* favour, so it cannot explain a recurrence loss -
 but it can explain a recurrence win, and it is exactly the kind of asymmetry that
 makes cross-architecture comparisons unreliable.
 
@@ -510,7 +510,7 @@ spend it at the top.
 **Construct.** Accuracy on a synthetic task is only evidence about the capability
 the task is meant to probe. Our induction task is shifted copy; a model could
 solve it by a mechanism other than an induction head (for instance a learned
-period-`P` delay line) — and §4.3 shows that the Transformer's solution *is*
+period-`P` delay line) - and §4.3 shows that the Transformer's solution *is*
 period-specific, which is evidence for the delay-line reading rather than the
 general-algorithm reading. `tests/test_tasks.py` includes the positional-offset
 control (a fixed-lag copier scores at chance), but we do not mechanistically
@@ -553,8 +553,8 @@ number and no seed was dropped.
 (`docs/PREREGISTRATION.md` §6.1 and §9 below). The affected runs were re-executed
 with identical seeds and the stale files are archived in
 `results/calibration/stale_eval_length_bug/` rather than deleted. The in-training
-evaluation curves inside those files were correct — which is how the discrepancy
-was noticed — and they independently agree with the re-run results.
+evaluation curves inside those files were correct - which is how the discrepancy
+was noticed - and they independently agree with the re-run results.
 
 ## 9. What a real submission would need
 
@@ -566,7 +566,7 @@ The gap between this and a paper is not the prose:
    short convolution to the recurrence and shows the copy gap closing. That would
    turn an inference into a measurement.
 2. **A non-strawman recurrence.** Mamba-2 with a causal depthwise convolution, a
-   DeltaNet-style delta rule, and an mLSTM with a matrix state — three variants,
+   DeltaNet-style delta rule, and an mLSTM with a matrix state - three variants,
    matched, on the same four tasks. The prediction from §4.1 is that the
    convolution closes the *length* gap and not only the in-distribution one; that
    is falsifiable and worth a paper.

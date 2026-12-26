@@ -7,4 +7,4 @@ Both architectures retrained from scratch at each copy length with the same numb
 | 4 | 1.5M | 1.000 ± 0.000 | 1.000 ± 0.000 | +0.000 |
 | 16 | 5.2M | 1.000 ± 0.000 | 0.998 ± 0.001 | -0.002 |
 | 64 | 20.0M | 1.000 ± 0.000 | 0.837 ± 0.018 | -0.163 |
-| 128 | 39.6M | **not run** | 0.103 ± 0.010 | — |
+| 128 | 39.6M | **not run** | 0.103 ± 0.010 | - |

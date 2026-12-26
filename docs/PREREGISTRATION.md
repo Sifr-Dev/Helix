@@ -13,7 +13,7 @@ tokens on CPU, a gated diagonal linear recurrence (input-dependent decay, RG-LRU
 family) is indistinguishable from a parameter-matched Transformer on associative
 recall at its training length, but is substantially worse at exact copying, and
 its disadvantage grows when the evaluation sequence is longer than the training
-sequence — while its inference state and decode cost stay constant in context.*
+sequence - while its inference state and decode cost stay constant in context.*
 
 This is deliberately narrow. It does **not** claim that non-Transformers are
 better or worse in general. It makes four numeric predictions that can each fail

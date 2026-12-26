@@ -24,7 +24,7 @@ epistemic categories and labels every load-bearing statement with one:
 Two conventions used throughout. **State size** is the number of floats a model
 must keep to continue generation (KV cache for attention, hidden state for a
 recurrence). **Matched** means equal parameter count *and* equal training
-tokens, and — where the authors report it — comparable wall-clock at equal
+tokens, and - where the authors report it - comparable wall-clock at equal
 hardware utilisation. A method that wins only under unmatched settings does not
 count as evidence.
 
@@ -75,7 +75,7 @@ tokens **[E]**.
 S4D (Gu et al., 2022b) showed the *diagonal* case loses almost nothing: with
 `A = diag(a)`, the kernel is a sum of exponentials and the recurrence is
 element-wise. This is the single most important simplification in the field,
-because it makes the recurrence a parallel scan and — crucially — makes the
+because it makes the recurrence a parallel scan and - crucially - makes the
 decay *input-dependent* implementable, which is the whole of Mamba.
 
 Mamba (Gu & Dao, 2023) makes `Δ`, `B`, `C` functions of the input:
@@ -86,7 +86,7 @@ h_t = exp(Δ_t A) h_{t-1} + Δ_t B(x_t) x_t,     y_t = C(x_t) . h_t
 
 with `A` diagonal (negative), and implements the scan with a hardware-aware
 kernel that keeps the state in SRAM. The "selection mechanism" is exactly the
-ability to *choose* which inputs to write and how long to keep them —
+ability to *choose* which inputs to write and how long to keep them -
 i.e. input-dependent gating, which is gating in RNN clothing. Mamba-1 reported
 5x generation throughput over a same-size Transformer and matched or beat
 Transformers up to ~3B parameters on The Pile **[E]** (single group, but
@@ -124,7 +124,7 @@ Replace `softmax(q.k)` with a feature map `phi` and associativity does the rest
 y_t = phi(q_t)^T S_t,     S_t = S_{t-1} + phi(k_t) v_t^T
 ```
 
-The state `S` is a `d_k x d_v` matrix — constant in `T` — and the model is a
+The state `S` is a `d_k x d_v` matrix - constant in `T` - and the model is a
 matrix-valued RNN. Schlag et al. (2021) showed this is a *fast weight
 programmer*: the state is an outer-product memory, written by `k_t v_t^T` and
 read by `q_t`. Performers (Choromanski et al., 2021) and Random Feature
@@ -269,7 +269,7 @@ argument that the recall gap is not an optimisation artefact.
 Olsson et al. (2022) identified the circuit that implements in-context copying:
 a *previous-token head* writes `(token at t-1 -> token at t)` into a subspace,
 and an *induction head* matches the current token against that subspace and
-copies whatever followed it. This is a two-head, two-layer construction — the
+copies whatever followed it. This is a two-head, two-layer construction - the
 "minimal" in-context learning mechanism **[E]** (mechanistic, reproduced).
 
 For recurrent models there is no exact-match operation, only a learned
@@ -322,7 +322,7 @@ claim about frontier behaviour. The following *are*:
    recall/copying axis is the sharpest: theory plus reproducible empirics.
 2. **Match parameters and tokens exactly**, and report FLOPs per token
    separately, because at short context attention's quadratic term is small and
-   the recurrence is *cheaper* — a confound that cuts both ways.
+   the recurrence is *cheaper* - a confound that cuts both ways.
 3. **Use tiny but real models** (≈0.8M parameters, 4 layers) and *several
    seeds*, because at this scale seed variance is comparable to the effect size
    for everything except copying.

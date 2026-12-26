@@ -1,4 +1,4 @@
-# Brand assets — Sifr / صفر
+# Brand assets - Sifr / صفر
 
 This directory carries the [Sifr brand kit](https://sifr.is-a.dev/brand) (v1.0.0)
 files that fit this repository. Full kit: `sifr-brand-media-kit.zip`
@@ -17,4 +17,4 @@ templates.
 
 Usage: `product.svg` at 64 px in README headers; the lockup `<picture>` in
 README footers; tokens for any docs site, UI or TUI theme derived from this
-project. Do not redraw the marks — copy from the kit.
+project. Do not redraw the marks - copy from the kit.

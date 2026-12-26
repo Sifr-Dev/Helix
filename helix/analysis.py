@@ -127,7 +127,7 @@ def eval_at(run: dict, length: int) -> float | None:
 
 def fmt(m: float, sd: float, n: int, digits: int = 3) -> str:
     if n == 0:
-        return "—"
+        return "-"
     return f"{m:.{digits}f} ± {sd:.{digits}f} (n={n})"
 
 
@@ -203,7 +203,7 @@ def table_length_generalisation(runs) -> str:
             row = [f"| {L} | {L / L0:.1f} |"]
             for variant in variants:
                 if not cell(c, task, variant):
-                    row.append("— |")
+                    row.append("- |")
                     continue
                 vals = [eval_at(r, L) for r in cell(c, task, variant)]
                 m, s, n = mean_sd([v for v in vals if v is not None])
@@ -237,7 +237,7 @@ def table_ablation(runs) -> str:
             "| Model | Params | FLOPs/token | Result | Δ vs Transformer |",
             "|---|---|---|---|---|",
             f"| {LABEL['transformer']} | {tr[0]['model']['params']:,} | "
-            f"{tr[0]['model']['flops_per_token']:,} | {fmt(m0, s0, n0)} | — |",
+            f"{tr[0]['model']['flops_per_token']:,} | {fmt(m0, s0, n0)} | - |",
         ]
         for v in variants:
             rs = cell(c, task, v)
@@ -614,7 +614,7 @@ def table_scale(runs) -> str:
             for t in tags:
                 rs = cell(c, task, variant, t)
                 if not rs:
-                    row.append("— |")
+                    row.append("- |")
                     continue
                 L = train_len(rs[0]["task"])
                 m, sd, n = mean_sd([eval_at(r, L) for r in rs])
@@ -701,7 +701,7 @@ def table_copy_length(runs) -> str:
             rr_cell, mr = f"{mr:.3f} ± {sr:.3f}", mr
         else:
             rr_cell, mr = "**not run**", None
-        gap = f"{mr - mt:+.3f}" if (mt is not None and mr is not None) else "—"
+        gap = f"{mr - mt:+.3f}" if (mt is not None and mr is not None) else "-"
         out.append(f"| {D} | {toks:.1f}M | {tr_cell} | {rr_cell} | {gap} |")
     return "\n".join(out) + "\n"
 
